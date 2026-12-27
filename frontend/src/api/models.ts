@@ -638,6 +638,75 @@ export interface ProviderModelProbeResult {
   vision: ProbeReport
 }
 
+export interface ProviderModelFingerprint {
+  model: string
+  bank_built_at: string
+  elapsed_ms: number
+  rounds: Array<{
+    round: number
+    decision: string
+    prediction: string
+    probability: number | null
+    samples: Array<{
+      index?: number
+      state?: string
+      category?: string
+      status: number
+      finish: string
+      parsed_numbers: number
+      expected_count: number
+      accepted: boolean
+      chars: number
+      elapsed_ms: number
+    }>
+  }>
+}
+
+export interface FingerprintProgress {
+  round: number
+  sample: ProviderModelFingerprint['rounds'][number]['samples'][number] & { index: number; state: string; category?: string }
+}
+
+export async function fingerprintProviderModel(
+  providerId: number,
+  provider_model_name: string,
+  signal: AbortSignal,
+  onProgress: (progress: FingerprintProgress) => void,
+): Promise<ProviderModelFingerprint> {
+  const response = await fetch(`/api/admin/providers/${providerId}/models/fingerprint`, {
+    method: 'POST', credentials: 'include', signal,
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: compactBody({ provider_model_name }),
+  })
+  if (!response.ok || !response.body) throw new Error(`Fingerprint HTTP ${response.status}`)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let result: ProviderModelFingerprint | undefined
+  while (true) {
+    const chunk = await reader.read()
+    if (chunk.done) break
+    buffer += decoder.decode(chunk.value, { stream: true })
+    // Gin omits the optional space after the colon. Match whole frames
+    // before normalizing CRLF, including when a CR/LF pair spans reads.
+    let boundary: RegExpExecArray | null
+    while ((boundary = /\r?\n\r?\n/.exec(buffer)) !== null) {
+      const frame = buffer.slice(0, boundary.index)
+      buffer = buffer.slice(boundary.index + boundary[0].length)
+      const event = frame.match(/^event: ?([^\r\n]*)/m)?.[1]
+      const data = frame.split(/\r?\n/).filter(line => line.startsWith('data:'))
+        .map(line => line.replace(/^data: ?/, '')).join('\n')
+      if (!data) continue
+      const payload = JSON.parse(data)
+      if (event === 'progress') onProgress(payload as FingerprintProgress)
+      if (event === 'result') result = payload as ProviderModelFingerprint
+      if (event === 'error') throw new Error('Fingerprint request failed')
+    }
+  }
+  if (!result) throw new Error('Fingerprint stream ended without a result')
+  return result
+}
+
 // probeProviderModel probes one upstream model name against one provider and
 // stores nothing — no model row, no candidate, no probe-owed debt. It is the
 // import dialog's per-row "Probe" button: try before you import. The row's

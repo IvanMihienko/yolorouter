@@ -312,6 +312,7 @@ func newModelTestRouterSharingProviderDB(t *testing.T, db *gorm.DB, client provi
 	admin.GET("/models/candidates/suggest-price", GetCandidateSuggestPrice(svc))
 	admin.DELETE("/models/:id/candidates/:candidateId", DeleteModelCandidate(svc))
 	admin.POST("/providers/:id/models/probe", PostProviderModelProbe(svc))
+	admin.POST("/providers/:id/models/fingerprint", PostProviderModelFingerprint(svc))
 	return r
 }
 

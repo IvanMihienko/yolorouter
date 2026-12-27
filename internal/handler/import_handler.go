@@ -1,10 +1,13 @@
 package handler
 
 import (
-	"github.com/gin-gonic/gin"
+	"io"
 
+	"github.com/gin-gonic/gin"
 	"github.com/yolorouter/yolorouter/internal/service/modeladmin"
+	"github.com/yolorouter/yolorouter/pkg/logger"
 	"github.com/yolorouter/yolorouter/pkg/response"
+	"go.uber.org/zap"
 )
 
 type importModelItemRequest struct {
@@ -162,6 +165,67 @@ func PostProviderModelProbe(svc *modeladmin.ModelService) gin.HandlerFunc {
 			return
 		}
 		response.Success(c, result)
+	}
+}
+
+type providerModelFingerprintRequest struct {
+	ProviderModelName string `json:"provider_model_name" binding:"required,max=200"`
+}
+
+// PostProviderModelFingerprint runs two independent three-sample rounds against
+// one provider. Results are diagnostic only and never modify routing state.
+func PostProviderModelFingerprint(svc *modeladmin.ModelService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		providerID, ok := parseUintParam(c, "id")
+		if !ok {
+			return
+		}
+		var req providerModelFingerprintRequest
+		if !bindJSON(c, &req) {
+			return
+		}
+		c.Header("Content-Type", "text/event-stream")
+		c.Header("Cache-Control", "no-cache")
+		c.Header("X-Accel-Buffering", "no")
+		progress := make(chan modeladmin.FingerprintProgress, 12)
+		type resultEnvelope struct {
+			Result modeladmin.ProviderModelFingerprint
+			Err    error
+		}
+		done := make(chan resultEnvelope, 1)
+		ctx := c.Request.Context()
+		go func() {
+			result, err := svc.FingerprintProviderModel(ctx, providerID, req.ProviderModelName, func(p modeladmin.FingerprintProgress) {
+				select {
+				case progress <- p:
+				case <-ctx.Done():
+				}
+			})
+			done <- resultEnvelope{result, err}
+			close(progress)
+		}()
+		c.Stream(func(w io.Writer) bool {
+			select {
+			case p, open := <-progress:
+				if open {
+					c.SSEvent("progress", p)
+					return true
+				}
+				finished := <-done
+				if finished.Err != nil {
+					logger.Warn("fingerprint request failed",
+						zap.Uint64("provider_id", uint64(providerID)),
+						zap.String("model", req.ProviderModelName),
+						zap.Error(finished.Err))
+					c.SSEvent("error", gin.H{"message": "Fingerprint request failed"})
+				} else {
+					c.SSEvent("result", finished.Result)
+				}
+				return false
+			case <-c.Request.Context().Done():
+				return false
+			}
+		})
 	}
 }
 

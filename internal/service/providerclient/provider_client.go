@@ -1045,6 +1045,13 @@ func unverifiedStreamPass(resp *http.Response, _ int64) (bool, string) {
 
 func (c *HTTPProviderClient) TestStreamingCompletion(ctx context.Context, proto protocols.ProtocolID, baseURL, apiKey, model string) (TestResult, error) {
 	payload := streamingCompletionPayload(proto, model)
+	// A one-token ping can end cleanly without any visible delta on this
+	// reasoning route. Keep strict validation and all other probes unchanged.
+	if proto == protocols.ProtocolOpenAI && model == "glm-5.4" {
+		if u, err := url.Parse(baseURL); err == nil && strings.EqualFold(u.Hostname(), "dashscope.aliyuncs.com") {
+			payload["max_tokens"] = 32
+		}
+	}
 	return c.runTestRequest(ctx, proto, baseURL, apiKey, model, payload, func(resp *http.Response, duration int64) (TestResult, error) {
 		if resp.StatusCode != http.StatusOK {
 			body, ok := readBoundedBody(resp)

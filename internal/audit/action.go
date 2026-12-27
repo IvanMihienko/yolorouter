@@ -108,6 +108,7 @@ var actionByRoute = map[string]string{
 	"POST /api/admin/providers/:id/models/import":         "provider.import_models",
 	"POST /api/admin/providers/:id/models/suggest-prices": "provider.suggest_prices",
 	"POST /api/admin/providers/:id/models/probe":          "provider.probe_model",
+	"POST /api/admin/providers/:id/models/fingerprint":    "provider.fingerprint_model",
 
 	// OAuth identity providers (client_secret is the redaction-sensitive
 	// field on create/update).

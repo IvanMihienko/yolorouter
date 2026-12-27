@@ -414,6 +414,13 @@
                     <span v-if="entry.note" class="import-detail__probe-report__note">{{ entry.note }}</span>
                   </span>
                   <span class="import-detail__probe-report__duration">{{ t('models.importProbeDuration', { ms: probeTotalMs }) }}</span>
+                  <NumericFingerprint
+                    v-if="selectedProbeState.fingerprint === 'pending'"
+                    :key="selected.name"
+                    :pending="true"
+                  />
+                  <span v-else-if="selectedProbeState.fingerprint === 'failed'">{{ t('models.importFingerprintFailed') }}</span>
+                  <NumericFingerprint v-else-if="selectedProbeState.fingerprint" :key="selected.name" :result="selectedProbeState.fingerprint" />
                 </div>
                 <!-- The failing arms' refusals in the upstream's own words,
                      one pre each: a failed basic probe (whose detail is often
@@ -485,7 +492,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
+import NumericFingerprint from './NumericFingerprint.vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 // NProgress, NSpin and NCheckbox are not in main.ts's create() list — they
@@ -510,6 +518,8 @@ import {
   importProviderModels,
   listProviderCandidates,
   probeProviderModel,
+  fingerprintProviderModel,
+  type ProviderModelFingerprint,
   suggestPrices,
   type ImportItemResult,
   type ImportProviderModelsResult,
@@ -752,6 +762,7 @@ function tokenPriceDisabled(row: ImportRow): boolean {
 // the row's stable identity — so each row keeps its own last report and the
 // suggestion badges name where a filled slot came from.
 interface RowProbeState {
+  fingerprint?: ProviderModelFingerprint | 'pending' | 'failed'
   result: ProviderModelProbeResult
   // 'applied' = the row was undeclared and the confirmed capability was
   // written into the form (badged on the field label) — or the value still is
@@ -764,6 +775,43 @@ interface RowProbeState {
 }
 const probeStates = ref<Record<string, RowProbeState>>({})
 const probeRunning = ref(false)
+let fingerprintRequest: AbortController | undefined
+onBeforeUnmount(() => {
+  dialogGeneration++
+  fingerprintRequest?.abort()
+})
+
+// Keep the initial four results visible while this row's numeric samples arrive.
+async function probeFingerprint(providerId: number, name: string, state: RowProbeState) {
+  const request = new AbortController()
+  fingerprintRequest = request
+  state.fingerprint = 'pending'
+  try {
+    const result = await fingerprintProviderModel(providerId, name, request.signal, progress => {
+      if (request.signal.aborted || fingerprintRequest !== request) return
+      if (state.fingerprint === 'pending') {
+        state.fingerprint = {
+          model: name, bank_built_at: '', elapsed_ms: 0,
+          rounds: Array.from({ length: 2 }, (_, index) => ({
+            round: index + 1, decision: 'running', prediction: '', probability: null,
+            samples: Array.from({ length: 3 }, (_, sampleIndex) => ({
+              index: sampleIndex + 1, state: 'waiting', status: 0, finish: '', parsed_numbers: 0,
+              expected_count: 0, accepted: false, chars: 0, elapsed_ms: 0,
+            })),
+          })),
+        }
+      }
+      const partial = state.fingerprint as ProviderModelFingerprint
+      const round = partial.rounds[progress.round - 1]
+      if (round) round.samples[progress.sample.index - 1] = progress.sample
+    })
+    if (!request.signal.aborted) state.fingerprint = result
+  } catch (err) {
+    if (!request.signal.aborted && !redirectIfSessionExpired(err, router)) state.fingerprint = 'failed'
+  } finally {
+    if (fingerprintRequest === request) fingerprintRequest = undefined
+  }
+}
 
 // The input-modality set the vision backfill writes when it fills an
 // undeclared slot; the staleness check compares the field against it to know
@@ -785,12 +833,18 @@ async function onProbe() {
     // The row's output declaration rides along: it decides which endpoint
     // family the probe speaks (a declared image model is probed through the
     // images endpoint, not chat).
-    const result = await probeProviderModel(props.providerId, {
+    const providerId = props.providerId
+    const output = [...row.out]
+    const result = await probeProviderModel(providerId, {
       provider_model_name: row.name,
-      output_modalities: [...row.out],
+      output_modalities: output,
     })
-    if (generation !== dialogGeneration) return
+    if (generation !== dialogGeneration || !props.show || providerId !== props.providerId) return
     applyProbeSuggestions(row, result)
+    const state = probeStates.value[row.name]
+    if (state && result.report.basic.ran && result.report.basic.supported && (!output.length || output.includes('text'))) {
+      await probeFingerprint(providerId, row.name, state)
+    }
   } catch (err) {
     if (redirectIfSessionExpired(err, router)) return
     // A stale probe's failure is dropped silently too: an error toast into
@@ -1052,7 +1106,8 @@ const probeTotalMs = computed(() => {
   const st = selectedProbeState.value
   if (!st) return 0
   const r = st.result.report
-  return r.basic.duration_ms + r.streaming.duration_ms + r.function_calling.duration_ms + st.result.vision.duration_ms
+  const numericMs = typeof st.fingerprint === 'object' ? st.fingerprint.elapsed_ms : 0
+  return r.basic.duration_ms + r.streaming.duration_ms + r.function_calling.duration_ms + st.result.vision.duration_ms + numericMs
 })
 
 // The failing arms' refusals in the upstream's own words: the basic arm
@@ -1152,6 +1207,8 @@ function reset() {
   filter.value = ''
   selectedKey.value = null
   loadFailure.value = NO_CATALOGUE_FAILURE
+  fingerprintRequest?.abort()
+  fingerprintRequest = undefined
   probeStates.value = {}
   // The in-flight flag is session state like the rows: a probe left running
   // when the dialog closed must not pin the fresh session's button on

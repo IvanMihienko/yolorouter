@@ -93,12 +93,13 @@ import { TEST_OUTCOME_REQUEST_REJECTED } from '../../utils/testOutcomeDisplay'
 
 // The dialog talks to four endpoints; all captured at the API boundary.
 // vi.hoisted because the vi.mock factories lift above every const here.
-const { listCatalogueMock, listCandidatesMock, suggestPricesMock, importProviderModelsMock, probeProviderModelMock } = vi.hoisted(() => ({
+const { listCatalogueMock, listCandidatesMock, suggestPricesMock, importProviderModelsMock, probeProviderModelMock, fingerprintMock } = vi.hoisted(() => ({
   listCatalogueMock: vi.fn(),
   listCandidatesMock: vi.fn(),
   suggestPricesMock: vi.fn(),
   importProviderModelsMock: vi.fn(),
   probeProviderModelMock: vi.fn(),
+  fingerprintMock: vi.fn(),
 }))
 vi.mock('../../api/providers', () => ({ listModelsForProvider: listCatalogueMock }))
 vi.mock('../../api/models', () => ({
@@ -106,6 +107,7 @@ vi.mock('../../api/models', () => ({
   listProviderCandidates: listCandidatesMock,
   suggestPrices: suggestPricesMock,
   probeProviderModel: probeProviderModelMock,
+  fingerprintProviderModel: fingerprintMock,
 }))
 
 // Must be imported after the vi.mock factories are registered.
@@ -359,6 +361,7 @@ beforeEach(() => {
   importProviderModelsMock.mockReset()
   importProviderModelsMock.mockResolvedValue({ items: [], created: 0, appended: 0, skipped: 0 })
   probeProviderModelMock.mockReset()
+  fingerprintMock.mockReset().mockResolvedValue({ bank_built_at: 'fixture', elapsed_ms: 0, rounds: [] })
   listCatalogueMock.mockReset()
   listCandidatesMock.mockReset()
   suggestPricesMock.mockReset()
@@ -670,6 +673,51 @@ describe('ImportModelsModal single-model probe (TC-16)', () => {
     await nextTick()
   }
 
+  it('shows numeric fingerprint inside the row probe without comparing names', async () => {
+    await openUndeclaredRow()
+    probeProviderModelMock.mockResolvedValue(probeResult())
+    const sample = { status: 200, finish: 'stop', parsed_numbers: 301, expected_count: 301, accepted: true, chars: 1002, elapsed_ms: 410 }
+    fingerprintMock.mockResolvedValue({
+      model: 'text-embed-3', bank_built_at: 'fixture-bank', elapsed_ms: 878,
+      rounds: [1, 2].map(round => ({ round, decision: round === 1 ? 'scored' : 'partial', prediction: 'sample-signature',
+        probability: round === 1 ? 0.9245 : null, samples: [sample, sample, sample] })),
+    })
+    probeButton().click()
+    await vi.waitFor(() => expect(body().querySelectorAll('.import-detail__probe-report details')).toHaveLength(2))
+    expect(fingerprintMock).toHaveBeenCalledWith(3, 'text-embed-3', expect.anything(), expect.anything())
+    const report = body().querySelector('.import-detail__probe-report')!
+    expect(report.textContent).toContain('sample-signature')
+    expect(report.textContent).toContain('92.4500%')
+    expect(report.textContent).toContain('fixture-bank')
+    expect(report.textContent).toContain(en.models.basicText)
+    expect(report.querySelectorAll('tbody tr')).toHaveLength(6)
+    expect(report.querySelectorAll('summary')[1]!.textContent).not.toContain('%')
+    clickRow(rowFor('sonnet-public'))
+    await nextTick()
+    expect(body().textContent).not.toContain('sample-signature')
+    clickRow(rowFor('text-embed-3'))
+    await nextTick()
+    expect(body().textContent).toContain('sample-signature')
+  })
+
+  it('keeps the original probe report if the fingerprint fails', async () => {
+    await openUndeclaredRow()
+    probeProviderModelMock.mockResolvedValue(probeResult())
+    fingerprintMock.mockRejectedValue(new Error('fixture'))
+    probeButton().click()
+    await vi.waitFor(() => expect(body().textContent).toContain(en.models.importFingerprintFailed))
+    expect(body().textContent).toContain(en.models.importProbeVisionLabel)
+    expect(probeButton().disabled).toBe(false)
+  })
+
+  it('does not request a fingerprint when basic text fails', async () => {
+    await openUndeclaredRow()
+    probeProviderModelMock.mockResolvedValue(probeResult({ basic: verdict(false, 7) }))
+    probeButton().click()
+    await vi.waitFor(() => expect(body().textContent).toContain(en.models.importProbeReportTitle))
+    expect(fingerprintMock).not.toHaveBeenCalled()
+  })
+
   it('runs the probe with the row\'s output declaration: Probing… while in flight, then the verdict bar lands', async () => {
     await openUndeclaredRow()
     let resolveProbe!: (v: unknown) => void
@@ -971,6 +1019,15 @@ describe('ImportModelsModal batch probe (TC-17)', () => {
     expect(probe, 'bulk probe button rendered').toBeTruthy()
     return probe!
   }
+
+  it('does not request numeric fingerprints during bulk probe', async () => {
+    await openFiveRows()
+    await checkRows(FIVE)
+    probeProviderModelMock.mockResolvedValue(probeResult())
+    bulkProbeButton().click()
+    await vi.waitFor(() => expect(probeProviderModelMock).toHaveBeenCalledTimes(5))
+    expect(fingerprintMock).not.toHaveBeenCalled()
+  })
 
   // A probeProviderModel stand-in that holds every request open until the
   // test releases it and records the in-flight peak: the concurrency cap is

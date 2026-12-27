@@ -471,6 +471,7 @@ func newWithDistFS(distFS fs.FS, deps Deps) (*gin.Engine, error) {
 	// audit layer still captures every call (a probe is real upstream
 	// traffic spent under an admin's session).
 	protected.POST("/providers/:id/models/probe", handler.PostProviderModelProbe(modelSvc))
+	protected.POST("/providers/:id/models/fingerprint", handler.PostProviderModelFingerprint(modelSvc))
 	protected.GET("/providers/:id/candidates", handler.GetProviderCandidates(modelSvc, deps.ProbeQueue))
 	protected.PATCH("/models/:id/candidates/:candidateId", handler.PatchModelCandidate(modelSvc))
 	protected.PATCH("/models/:id/candidates/:candidateId/order", handler.PatchModelCandidateOrder(modelSvc))
