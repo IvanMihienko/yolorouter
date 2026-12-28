@@ -1,12 +1,12 @@
 package gateway
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/yolorouter/yolorouter/internal/config"
+	"github.com/yolorouter/yolorouter/internal/service/safehttp"
 )
 
 // testGatewayConfig returns the production gateway defaults via the exported
@@ -61,40 +61,17 @@ func TestNewUpstreamClient_SetsTLSHandshakeTimeout(t *testing.T) {
 	}
 }
 
-// TestNewUpstreamClient_ForwardsConnectTimeout verifies the connectTimeout
-// argument reaches the SSRF-safe transport's DialContext. The net.Dialer that
-// owns the timeout is captured inside the DialContext closure and is not a
-// field on *http.Transport, so reflect-based inspection (as used for
-// ResponseHeaderTimeout above) is not possible; instead this is a behavioral
-// check that mirrors safehttp.TestNewTransport_SetsDialTimeout. It dials an
-// unroutable TEST-NET-1 address (RFC 5737) with a short connectTimeout and
-// confirms the dial returns within a window far shorter than the OS default
-// retransmit timeout. Environments that immediately reject the route are
-// skipped rather than false-failing.
+// Check gateway wiring here; safehttp tests the actual connection deadlines.
 func TestNewUpstreamClient_ForwardsConnectTimeout(t *testing.T) {
-	c := NewUpstreamClient(false, 0, 150*time.Millisecond, 10*time.Second, nil)
-	tr, ok := c.httpClient.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("transport is %T, want *http.Transport", c.httpClient.Transport)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	start := time.Now()
-	conn, err := tr.DialContext(ctx, "tcp", "192.0.2.1:80") // TEST-NET-1, unroutable
-	elapsed := time.Since(start)
-	if conn != nil {
-		if closeErr := conn.Close(); closeErr != nil {
-			t.Errorf("close unexpected conn: %v", closeErr)
-		}
-		t.Fatal("expected dial to unroutable TEST-NET-1 address to fail")
-	}
-	if err == nil {
-		t.Fatal("expected error from dial to unroutable address")
-	}
-	if elapsed < 150*time.Millisecond {
-		t.Skipf("route rejected in %v; cannot exercise dialer timeout in this environment", elapsed)
-	}
-	if elapsed > 5*time.Second {
-		t.Errorf("dial took %v with 150ms connectTimeout; connectTimeout may not be wired into the upstream client", elapsed)
+	const budget = 150 * time.Millisecond
+	var observed time.Duration
+	tr := &http.Transport{}
+	c := newUpstreamClient(false, 0, budget, 10*time.Second, nil,
+		func(_ bool, connect, _ time.Duration, _ safehttp.ProxyResolver) *http.Transport {
+			observed = connect
+			return tr
+		})
+	if c.httpClient.Transport != tr || observed != budget {
+		t.Fatalf("upstream transport must receive the connect timeout: got %v, want %v", observed, budget)
 	}
 }

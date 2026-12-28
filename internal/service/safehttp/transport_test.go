@@ -6,8 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -98,41 +98,27 @@ func TestNewTransportDisablesEnvironmentProxy(t *testing.T) {
 	}
 }
 
-// TestNewTransport_SetsDialTimeout verifies the connectTimeout argument
-// reaches the underlying net.Dialer. The dialer is captured in the DialContext
-// closure rather than exposed as a field on *http.Transport, so the check is
-// behavioral: dial an unroutable TEST-NET-1 address (RFC 5737) with a short
-// connectTimeout and confirm the dial returns within a window far shorter than
-// the OS default TCP retransmit timeout (~20s+). Environments that immediately
-// reject the route cannot exercise the dialer timeout and are skipped rather
-// than false-failing.
+// Only replace the socket operation, after resolution and validation. TEST-NET
+// addresses can be intercepted or rejected immediately on the host network.
+func stubDialIP(t *testing.T, dial func(*net.Dialer, context.Context, string, string) (net.Conn, error)) {
+	t.Helper()
+	original := dialIP
+	dialIP = dial
+	t.Cleanup(func() { dialIP = original })
+}
+
 func TestNewTransport_SetsDialTimeout(t *testing.T) {
-	transport := NewTransport(false, 150*time.Millisecond, 10*time.Second)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	start := time.Now()
-	conn, err := transport.DialContext(ctx, "tcp", "192.0.2.1:80") // TEST-NET-1, unroutable
-	elapsed := time.Since(start)
-	if conn != nil {
-		if closeErr := conn.Close(); closeErr != nil {
-			t.Errorf("close unexpected conn: %v", closeErr)
+	const budget = 150 * time.Millisecond
+	sentinel := errors.New("test dial")
+	stubDialIP(t, func(d *net.Dialer, _ context.Context, _, _ string) (net.Conn, error) {
+		if d.Timeout != budget {
+			t.Errorf("dialer timeout = %v, want %v", d.Timeout, budget)
 		}
-		t.Fatal("expected dial to unroutable TEST-NET-1 address to fail")
-	}
-	if err == nil {
-		t.Fatal("expected error from dial to unroutable address")
-	}
-	// If the network immediately rejected the route (e.g. "network
-	// unreachable"), the dial returns in well under the dialer timeout and
-	// there is nothing to exercise.
-	if elapsed < 150*time.Millisecond {
-		t.Skipf("route rejected in %v; cannot exercise dialer timeout in this environment", elapsed)
-	}
-	// The SYN was sent and went unanswered; the dialer timeout should have
-	// bounded the wait well under the OS default (~20s+). The generous
-	// threshold absorbs DNS resolution and scheduling jitter.
-	if elapsed > 5*time.Second {
-		t.Errorf("dial took %v with 150ms connectTimeout; connectTimeout may not be wired into the dialer", elapsed)
+		return nil, sentinel
+	})
+	transport := NewTransport(false, budget, 10*time.Second)
+	if _, err := transport.DialContext(t.Context(), "tcp", "192.0.2.1:80"); !errors.Is(err, sentinel) {
+		t.Fatalf("expected test dial, got %v", err)
 	}
 }
 
@@ -416,96 +402,57 @@ func TestSafeDialContextDNSNotBoundByConnectTimeout(t *testing.T) {
 	}
 }
 
-// The connect phase, by contrast, must be bounded by connectTimeout.
-//
-// Nothing else in this test may be able to end the dial, or the assertion is
-// satisfied by the wrong mechanism: an earlier version gave the dialer its own
-// 2s Timeout and allowed anything under 5s, so deleting the connectTimeout
-// handling entirely still passed — in 2.00s, ended by the dialer. The dialer
-// therefore carries no Timeout here, and the caller's budget is two orders of
-// magnitude above the connect budget, so the only way to return quickly is for
-// connectTimeout to have been applied.
+// Keep the dialer's own timeout zero: only the context supplied by
+// safeDialContext can end this blocked connection attempt.
 func TestSafeDialContextConnectBoundByConnectTimeout(t *testing.T) {
 	withDeniedCIDRs(t, nil)
-
-	// 203.0.113.0/24 is TEST-NET-3, reserved for documentation and not routed,
-	// so this touches no real host. What it does depends on the network: it
-	// either black-holes the SYN (the case this test wants) or is rejected
-	// outright by the local stack, which the skip below detects.
-	const (
-		addr           = "203.0.113.1:9"
-		connectTimeout = 300 * time.Millisecond
-		callerBudget   = 30 * time.Second
-	)
-
-	ctx, cancel := context.WithTimeout(context.Background(), callerBudget)
-	defer cancel()
-
-	start := time.Now()
-	conn, err := safeDialContext(ctx, &net.Dialer{}, "tcp", addr, false, connectTimeout)
-	elapsed := time.Since(start)
-	if conn != nil {
-		_ = conn.Close()
-	}
-	if err == nil {
-		t.Fatalf("expected the connect phase to fail under a %v connectTimeout", connectTimeout)
-	}
-
-	var netErr net.Error
-	timedOut := errors.As(err, &netErr) && netErr.Timeout()
-	if !timedOut && elapsed < connectTimeout/2 {
-		t.Skipf("this network rejects %s immediately (%v after %v) instead of black-holing it, "+
-			"so the connect budget is never reached and there is nothing to assert", addr, err, elapsed)
-	}
-	if !timedOut {
-		t.Fatalf("expected a timeout error from the connect phase, got %v after %v", err, elapsed)
-	}
-	if strings.Contains(err.Error(), "resolve") {
-		t.Errorf("an IP literal needs no resolution; the error must come from the connect phase, got: %v", err)
-	}
-	// Ending anywhere near the caller's budget means the connect budget was
-	// never applied and the caller's context ended the dial instead.
-	if elapsed > callerBudget/6 {
-		t.Errorf("connect budget was not applied: dial took %v under a %v connectTimeout", elapsed, connectTimeout)
-	}
+	const budget = 300 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		stubDialIP(t, func(_ *net.Dialer, ctx context.Context, _, _ string) (net.Conn, error) {
+			deadline, ok := ctx.Deadline()
+			if !ok || time.Until(deadline) > budget {
+				t.Fatalf("missing connect budget: deadline=%v", deadline)
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		start := time.Now()
+		_, err := safeDialContext(ctx, dialerForTest(), "tcp", "203.0.113.1:9", false, budget)
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != budget {
+			t.Fatalf("connect ended after %v, want %v: %v", time.Since(start), budget, err)
+		}
+	})
 }
 
-// dialerForTest deliberately carries no Timeout: a dialer-level bound would be
-// able to end a dial on its own, which is exactly how the connect-budget test
-// above was once satisfied without the code under test doing anything.
 func dialerForTest() *net.Dialer { return &net.Dialer{} }
+
 func TestDialResolvedIPsSharesConnectDeadlineAcrossIPs(t *testing.T) {
-	withDeniedCIDRs(t, nil) // treat every IP as allowed
-
-	connectTimeout := 200 * time.Millisecond
-	dialer := &net.Dialer{Timeout: connectTimeout}
-	ips := []net.IPAddr{
-		{IP: net.ParseIP("192.0.2.1")}, // TEST-NET-1, unroutable
-		{IP: net.ParseIP("192.0.2.2")}, // TEST-NET-1, unroutable
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	connectCtx, connectCancel := context.WithTimeout(ctx, connectTimeout)
-	defer connectCancel()
-
-	start := time.Now()
-	_, err := dialResolvedIPs(connectCtx, dialer, "tcp", ips, "80", false)
-	elapsed := time.Since(start)
-
-	if err == nil {
-		t.Fatal("expected dial to unreachable IPs to fail")
-	}
-	// If the network immediately rejected the route, the dial returns in
-	// well under the budget and there is nothing to exercise.
-	if elapsed < connectTimeout {
-		t.Skipf("route rejected in %v; cannot exercise shared deadline in this environment", elapsed)
-	}
-	// The shared deadline must cap the total at ~connectTimeout, NOT
-	// 2*connectTimeout. Allow generous slack for scheduling jitter.
-	if elapsed > 2*connectTimeout {
-		t.Errorf("dial phase took %v with %v budget and 2 IPs; shared deadline may not be working (expected < %v)",
-			elapsed, connectTimeout, 2*connectTimeout)
-	}
+	withDeniedCIDRs(t, nil)
+	synctest.Test(t, func(t *testing.T) {
+		const budget = 200 * time.Millisecond
+		ctx, cancel := context.WithTimeout(t.Context(), budget)
+		defer cancel()
+		want, _ := ctx.Deadline()
+		ips := []net.IPAddr{{IP: net.ParseIP("192.0.2.1")}, {IP: net.ParseIP("192.0.2.2")}}
+		calls := 0
+		stubDialIP(t, func(_ *net.Dialer, attempt context.Context, _, addr string) (net.Conn, error) {
+			calls++
+			if d, ok := attempt.Deadline(); !ok || !d.Equal(want) {
+				t.Fatalf("%s: deadline=%v, want %v", addr, d, want)
+			}
+			if calls == 1 {
+				time.Sleep(budget / 2)
+				return nil, errors.New("first address failed")
+			}
+			<-attempt.Done()
+			return nil, attempt.Err()
+		})
+		start := time.Now()
+		_, err := dialResolvedIPs(ctx, dialerForTest(), "tcp", ips, "80", false)
+		if calls != len(ips) || !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != budget {
+			t.Fatalf("%d attempts took %v, want %d in %v: %v", calls, time.Since(start), len(ips), budget, err)
+		}
+	})
 }

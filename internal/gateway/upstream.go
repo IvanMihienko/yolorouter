@@ -98,7 +98,14 @@ type ProxyResolvers struct {
 // to transport.TLSHandshakeTimeout; it tracks config.GatewayConfig.
 // TLSHandshakeTimeout so the admin-tuned value governs the gateway path.
 func NewUpstreamClient(allowPrivate bool, headerTimeout, connectTimeout, tlsHandshake time.Duration, proxy safehttp.ProxyResolver) *UpstreamClient {
-	transport := safehttp.NewProxyingTransport(allowPrivate, connectTimeout, tlsHandshake, proxy)
+	return newUpstreamClient(allowPrivate, headerTimeout, connectTimeout, tlsHandshake, proxy, safehttp.NewProxyingTransport)
+}
+
+// Pass the constructor explicitly so tests can observe the connect budget
+// without relying on network behavior or changing global transport state.
+func newUpstreamClient(allowPrivate bool, headerTimeout, connectTimeout, tlsHandshake time.Duration, proxy safehttp.ProxyResolver,
+	makeTransport func(bool, time.Duration, time.Duration, safehttp.ProxyResolver) *http.Transport) *UpstreamClient {
+	transport := makeTransport(allowPrivate, connectTimeout, tlsHandshake, proxy)
 	transport.ResponseHeaderTimeout = headerTimeout
 	return &UpstreamClient{
 		httpClient: &http.Client{

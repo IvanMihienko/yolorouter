@@ -381,6 +381,10 @@ var resolveHost = func(ctx context.Context, host string) ([]net.IPAddr, error) {
 	return net.DefaultResolver.LookupIPAddr(ctx, host)
 }
 
+// Like resolveHost, keep the final socket operation replaceable in package
+// tests so connect budgets can be checked without relying on network routes.
+var dialIP = (*net.Dialer).DialContext
+
 func safeDialContext(ctx context.Context, dialer *net.Dialer, network, addr string, allowPrivate bool, connectTimeout time.Duration) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -422,7 +426,7 @@ func dialValidatedIPs(ctx context.Context, dialer *net.Dialer, network string, i
 			lastErr = err
 			continue
 		}
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ipAddr.IP.String(), port))
+		conn, err := dialIP(dialer, ctx, network, net.JoinHostPort(ipAddr.IP.String(), port))
 		if err != nil {
 			lastErr = err
 			continue
