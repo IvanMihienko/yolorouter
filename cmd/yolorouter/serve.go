@@ -264,8 +264,12 @@ func runServe(ctx context.Context, args []string) error {
 		return fmt.Errorf("startup check failed: %w", err)
 	}
 
+	host := ""
+	if app.Config.Server.LoopbackOnly {
+		host = "127.0.0.1"
+	}
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", app.Config.Server.Port),
+		Addr:              net.JoinHostPort(host, fmt.Sprint(app.Config.Server.Port)),
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
 		// ReadTimeout bounds the whole request (headers + body), not just
@@ -358,7 +362,7 @@ func runServe(ctx context.Context, args []string) error {
 		zap.String("url", fmt.Sprintf("http://localhost:%d", app.Config.Server.Port)),
 		zap.String("addr", ln.Addr().String()),
 	}
-	if lan := lanListenURL(app.Config.Server.Port); lan != "" {
+	if lan := lanListenURL(app.Config.Server.Port); !app.Config.Server.LoopbackOnly && lan != "" {
 		fields = append(fields, zap.String("lan", lan))
 	}
 	logger.Info("http server listening", fields...)

@@ -1,0 +1,12 @@
+{
+  "name": "yolorouter-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "lmfpd-data": "0.0.1798362275455"
+  }
+}

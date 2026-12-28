@@ -28,7 +28,8 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Port int `yaml:"port"`
+	LoopbackOnly bool `yaml:"loopback_only,omitempty"`
+	Port         int  `yaml:"port"`
 	// ExternalURL is the origin this deployment is reached at from a
 	// browser (e.g. "https://router.example.com"). When set, external-login
 	// callback URLs are built from it verbatim; when empty they are derived

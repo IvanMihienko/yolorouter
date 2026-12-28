@@ -1,0 +1,33 @@
+name: yolorouter-lab
+services:
+  mock:
+    image: yolorouter-lab:stage
+    entrypoint: ["/usr/local/bin/mock-provider"]
+    command: ["-listen", "0.0.0.0:8091"]
+    ports: ["127.0.0.1:8092:8091"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8091/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  router:
+    image: yolorouter-lab:stage
+    ports: ["127.0.0.1:8082:8080"]
+    depends_on:
+      mock: {condition: service_healthy}
+    environment:
+      YOLOROUTER_FINGERPRINT_BANK: /fixtures/data.bin
+    volumes:
+      - ../.scratch/lab/stage/configs:/lab/configs:ro
+      - ../.scratch/lab/data.bin:/fixtures/data.bin:ro
+      - sqlite:/lab/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      timeout: 2s
+      retries: 25
+volumes:
+  sqlite:
+networks:
+  default:
+    driver: bridge

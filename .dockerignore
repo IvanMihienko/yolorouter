@@ -23,6 +23,9 @@ gui-test-screenshots/
 web/dist/
 frontend/dist/
 frontend/node_modules/
+lab/node_modules/
+lab/test-results/
+lab/playwright-report/
 frontend/e2e/
 frontend/e2e-results/
 yolorouter/
