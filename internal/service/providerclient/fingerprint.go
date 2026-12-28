@@ -77,7 +77,8 @@ func (c *HTTPProviderClient) FingerprintSample(ctx context.Context, proto protoc
 		}
 		return FingerprintReply{Finish: "transport_error"}
 	}
-	defer resp.Body.Close()
+	// Sample validity comes from the stream's terminal event, not cleanup.
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return FingerprintReply{Status: resp.StatusCode, Finish: "http_error"}
 	}

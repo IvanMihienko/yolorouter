@@ -40,7 +40,9 @@ data: {"type":"response.completed","response":{"status":"completed"}}`, "stop"},
 					t.Errorf("bad path: %s", r.URL.RequestURI())
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
-				fmt.Fprintf(w, "data: %s\n\n", tc.stream)
+				if _, err := fmt.Fprintf(w, "data: %s\n\n", tc.stream); err != nil {
+					t.Errorf("write fixture: %v", err)
+				}
 			}))
 			defer srv.Close()
 			c := NewHTTPProviderClient(true, nil)
@@ -62,7 +64,11 @@ func TestFingerprintReadFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, w := io.Pipe()
-			defer r.Close()
+			defer func() {
+				if err := r.Close(); err != nil {
+					t.Errorf("close fixture: %v", err)
+				}
+			}()
 			if err := w.CloseWithError(tc.err); err != nil {
 				t.Fatal(err)
 			}

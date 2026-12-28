@@ -32,7 +32,9 @@ func TestFingerprintEndpoint(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%q},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", strings.Repeat("43 15 9 147 32 70 11 64 37 19 ", 31))
+		if _, err := fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%q},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", strings.Repeat("43 15 9 147 32 70 11 64 37 19 ", 31)); err != nil {
+			t.Errorf("write fixture: %v", err)
+		}
 	}))
 	defer server.Close()
 	c := providerclient.NewHTTPProviderClient(true, func(r *http.Request) (*url.URL, error) {
@@ -56,7 +58,11 @@ func TestFingerprintEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Errorf("close fixture: %v", err)
+		}
+	}()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("bad SSE response: %d, %v", resp.StatusCode, err)

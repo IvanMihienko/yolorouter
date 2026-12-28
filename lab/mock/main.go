@@ -24,7 +24,18 @@ func main() {
 
 func handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	send := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+	// Stop writing as soon as the client disconnects, including during SSE.
+	var writeErr error
+	write := func(format string, args ...any) {
+		if writeErr == nil {
+			_, writeErr = fmt.Fprintf(w, format, args...)
+		}
+	}
+	send := func(v any) {
+		if writeErr == nil {
+			writeErr = json.NewEncoder(w).Encode(v)
+		}
+	}
 	path := r.URL.Path
 	if path == "/healthz" {
 		send(obj{"status": "ok", "service": "lab-mock"})
@@ -92,12 +103,14 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	event := func(name string, v obj) {
 		if name != "" {
 			v["type"] = name
-			fmt.Fprintf(w, "event: %s\n", name)
+			write("event: %s\n", name)
 		}
-		fmt.Fprint(w, "data: ")
+		write("data: ")
 		send(v)
-		fmt.Fprint(w, "\n")
-		w.(http.Flusher).Flush()
+		write("\n")
+		if writeErr == nil {
+			writeErr = http.NewResponseController(w).Flush()
+		}
 	}
 	if stream && model == "lab-broken" && numeric {
 		event("", obj{"choices": []obj{{"index": 0, "delta": obj{"content": "42"}}}})
@@ -116,7 +129,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			for _, choice := range []obj{{"index": 0, "delta": reply, "finish_reason": nil}, {"index": 0, "delta": obj{}, "finish_reason": reason}} {
 				event("", obj{"id": "chatcmpl-lab", "object": "chat.completion.chunk", "model": model, "choices": []obj{choice}})
 			}
-			fmt.Fprint(w, "data: [DONE]\n\n")
+			write("data: [DONE]\n\n")
 			return
 		}
 		send(obj{"id": "chatcmpl-lab", "object": "chat.completion", "model": model, "choices": []obj{{"index": 0, "message": reply, "finish_reason": reason}}, "usage": obj{"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6}})
