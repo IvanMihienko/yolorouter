@@ -1,13 +1,17 @@
 package providerclient
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat"
 )
 
 func TestFingerprintTransport(t *testing.T) {
@@ -43,6 +47,29 @@ data: {"type":"response.completed","response":{"status":"completed"}}`, "stop"},
 			out := c.FingerprintSample(t.Context(), tc.proto, srv.URL+"/v1", "fixture", "model", "test")
 			if out.Finish != tc.finish || out.Status != 200 || (tc.finish == "stop" && out.Text != "42") {
 				t.Errorf("unexpected result: %+v", out)
+			}
+		})
+	}
+}
+func TestFingerprintReadFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"deadline after headers", context.DeadlineExceeded, "timeout"},
+		{"abrupt EOF", io.ErrUnexpectedEOF, "truncated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, w := io.Pipe()
+			defer r.Close()
+			if err := w.CloseWithError(tc.err); err != nil {
+				t.Fatal(err)
+			}
+			partial := strings.NewReader("data: {\"choices\":[{\"delta\":{\"content\":\"42\"}}]}\n\n")
+			got := readFingerprintStream(io.MultiReader(partial, r), chat.NewStreamDecoder())
+			if got.Finish != tc.want || got.Text != "" {
+				t.Fatalf("finish=%s, want %s; partial bytes=%d", got.Finish, tc.want, len(got.Text))
 			}
 		})
 	}

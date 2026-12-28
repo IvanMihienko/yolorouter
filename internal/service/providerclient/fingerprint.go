@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -135,6 +136,10 @@ func readFingerprintStream(src io.Reader, dec protocols.StreamDecoder) Fingerpri
 		if finish != "" {
 			break
 		}
+	}
+	// A deadline can expire after HTTP 200, while the body is still streaming.
+	if errors.Is(scanner.Err(), context.DeadlineExceeded) {
+		return FingerprintReply{Finish: "timeout"}
 	}
 	if scanner.Err() != nil || reader.N == 0 {
 		return FingerprintReply{Finish: "truncated"}
