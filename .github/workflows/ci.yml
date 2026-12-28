@@ -1,10 +1,10 @@
-# CI: runs on every push to main and on pull requests.
+# Check development branches and PRs. No deployment or registry write access.
 # The release workflow (release.yml) is separate and triggers on v* tags.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, 'feature/**', 'fix/**', 'maintenance/**', 'release/**']
   pull_request:
 
 permissions:
@@ -140,7 +140,7 @@ jobs:
           cache: true
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.12'
+          node-version: '22.x'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       # Builds the frontend (incl. vue-tsc type-check) and copies it into
@@ -151,3 +151,33 @@ jobs:
         run: go build -tags embed -o /dev/null ./cmd/yolorouter
       - name: Cross-compile check (windows)
         run: GOOS=windows GOARCH=amd64 go build ./...
+      - name: Prepare isolated fixtures and Chromium
+        run: |
+          npm ci --prefix lab --ignore-scripts --no-audit --no-fund
+          node lab/prepare.mjs
+          (cd lab && npx --no-install playwright install --with-deps chromium)
+      - name: Verify the real fingerprint SSE endpoint offline
+        run: YOLOROUTER_FINGERPRINT_BANK="$PWD/.scratch/lab/data.bin" go test -count=1 -run '^TestFingerprintEndpoint$' ./internal/handler
+      - name: Build Linux lab images (no registry push)
+        run: |
+          for arch in amd64 arm64; do
+            bash lab/lab.sh compile "$arch"
+            docker build --platform "linux/$arch" -f lab/Dockerfile -t "yolorouter-lab:$arch" .scratch/lab/image
+            test "$(docker image inspect "yolorouter-lab:$arch" --format '{{.Architecture}}')" = "$arch"
+          done
+          docker tag yolorouter-lab:amd64 yolorouter-lab:stage
+      - name: Run browser and API regressions against the built image
+        run: |
+          bash lab/lab.sh stage --prebuilt
+          bash lab/lab.sh test stage
+      - name: Stop the isolated stack
+        if: always()
+        run: bash lab/lab.sh down
+      - name: Package lab images
+        run: docker save yolorouter-lab:amd64 yolorouter-lab:arm64 | gzip > lab-images.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab-images-${{ github.sha }}
+          path: lab-images.tar.gz
+          retention-days: 5
+          if-no-files-found: error
