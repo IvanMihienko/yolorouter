@@ -15,6 +15,7 @@ import (
 type BlockMedia struct {
 	Kind, MIME, Data, Filename string
 	URL                        bool
+	LegacyAudio                bool // nested Chat shape on explicitly configured Responses mappings
 	NativeOnly                 bool // options that cannot be represented by other codecs
 }
 
@@ -148,6 +149,7 @@ func InputPart(proto ProtocolID, p map[string]any) (BlockMedia, bool) {
 			b := object(p["input_audio"])
 			if b == nil {
 				m.reference(asString(p["audio_url"]))
+				m.NativeOnly = len(p) > 2
 			} else {
 				m.Data = asString(b["data"])
 				f := asString(b["format"])
@@ -270,6 +272,9 @@ func (m BlockMedia) WirePart(to ProtocolID) map[string]any {
 	}
 	switch m.Kind {
 	case "audio":
+		if to == ProtocolResponses && !m.LegacyAudio {
+			return map[string]any{"type": "input_audio", "audio_url": m.uri()}
+		}
 		f := "wav"
 		if m.MIME != "audio/wav" {
 			f = "mp3"
@@ -309,6 +314,9 @@ func (m BlockMedia) WirePart(to ProtocolID) map[string]any {
 }
 
 func ValidateMediaEncoding(ir *IRRequest, to ProtocolID) error {
+	if ir == nil {
+		return errors.New("nil IR request")
+	}
 	for _, msg := range ir.Messages {
 		for _, block := range msg.Content {
 			if m, ok := block.(BlockMedia); ok && (msg.Role != RoleUser || !m.CanEncode(to)) {

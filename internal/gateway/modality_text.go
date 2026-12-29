@@ -100,7 +100,7 @@ func (textModality) Admit(_ context.Context, in Ingress) (Payload, *Rejection) {
 		}
 		return nil, &Rejection{Status: status, ErrorType: errTypeInvalidRequest, Message: err.Error(), FailReason: "invalid_input: " + err.Error(), Fault: fact.FaultClient}
 	}
-	return &textPayload{inputs: inputs, ingress: in.Protocol, body: in.Body, meta: meta, path: in.Path, capability: in.Capability}, nil
+	return &textPayload{nativeContract: requiresNativeContract(in.Protocol, in.Body), inputs: inputs, ingress: in.Protocol, body: in.Body, meta: meta, path: in.Path, capability: in.Capability}, nil
 }
 
 // textPayload is one text request.
@@ -111,10 +111,11 @@ func (textModality) Admit(_ context.Context, in Ingress) (Payload, *Rejection) {
 // and log for itself, and the eight entry points that each did exactly that
 // are what this is replacing.
 type textPayload struct {
-	inputs  inputManifest
-	ingress protocols.ProtocolID
-	body    []byte
-	meta    *ingressMeta
+	inputs         inputManifest
+	nativeContract bool
+	ingress        protocols.ProtocolID
+	body           []byte
+	meta           *ingressMeta
 	// path is the caller's raw request path. On an openai-family passthrough
 	// the caller's path — not the encoder's canonical one — is the egress
 	// path, so a legacy /v1/completions caller reaches the upstream's own
@@ -159,7 +160,12 @@ func (p *textPayload) EstimateCost(PricingView) CostEstimate {
 }
 
 // Supports rejects unrepresentable media before key rotation or dispatch.
-func (p *textPayload) Supports(c Candidate) CandidateVerdict { return p.inputs.supports(c) }
+func (p *textPayload) Supports(c Candidate) CandidateVerdict {
+	if p.nativeContract && (!c.Passthrough || p.ingress != c.EgressProtocol) {
+		return CandidateVerdict{LocalRefusal: true, Reason: "native tool or conversation state cannot be translated"}
+	}
+	return p.inputs.supports(c)
+}
 
 // PrepareUpstream builds the body and path for one candidate.
 //
@@ -218,6 +224,16 @@ func (p *textPayload) PrepareUpstream(cand Candidate) (*UpstreamCall, error) {
 		// thinking temperature floor, which outranks this policy — sees
 		// the result as an ordinary value to encode or override.
 		applyTemperaturePolicy(ir, cand.DeclaredTemperature, p.capability)
+		if cand.LegacyResponsesAudio && cand.EgressProtocol == protocols.ProtocolResponses {
+			for _, msg := range ir.Messages {
+				for i, block := range msg.Content {
+					if m, ok := block.(protocols.BlockMedia); ok && m.Kind == "audio" {
+						m.LegacyAudio = true
+						msg.Content[i] = m
+					}
+				}
+			}
+		}
 		encoded, err := egress.RequestEncoder.EncodeRequest(ir)
 		if err != nil {
 			return nil, fmt.Errorf("encode egress request (%s): %w", cand.EgressProtocol, err)

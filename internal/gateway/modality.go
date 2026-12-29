@@ -235,12 +235,15 @@ type Candidate struct {
 	// model's value today; the field is the seam a per-candidate
 	// declaration would fill without moving the clear's evaluation point.
 	// Undeclared never strips.
-	DeclaredReasoning *bool
-	InputModalities   string
-	InputMIME         string
-	InlineOnly        bool
-	BlockURLFallback  bool
-	MaxInputBytes     int64
+	DeclaredReasoning    *bool
+	InputModalities      string
+	InputMIME            string
+	InlineOnly           bool
+	BlockURLFallback     bool
+	MaxInputBytes        int64
+	LegacyResponsesAudio bool
+	MaxTotalInputBytes   int64
+	MaxInputParts        int
 
 	// Identity fields: which model, candidate, and provider destination
 	// this option is. Deliberately after the request-scoped knobs: a

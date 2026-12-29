@@ -1,9 +1,10 @@
 package gateway
 
 import (
-	"github.com/yolorouter/yolorouter/internal/protocols"
 	"strings"
 	"testing"
+
+	"github.com/yolorouter/yolorouter/internal/protocols"
 )
 
 const videoStart = `{"model":"lab","tools":[{"type":"video_read","execution":"client"}],"input":[{"role":"user","content":[{"type":"input_video_reference","execution":"client","video_id":"clip"},{"type":"input_text","text":"inspect"}]}]}`
@@ -17,6 +18,10 @@ func TestRefreshResponsesAudio(t *testing.T) {
 	}
 	if !strings.Contains(string(call.Body), `"audio_url":"data:audio/mpeg;base64,QUJD"`) {
 		t.Errorf("wrong Responses shape: %s", call.Body)
+	}
+	legacy, err := p.PrepareUpstream(Candidate{EgressProtocol: protocols.ProtocolResponses, ProviderModelName: "lab", LegacyResponsesAudio: true})
+	if err != nil || !strings.Contains(string(legacy.Body), `"format":"mp3"`) {
+		t.Fatal("legacy profile lost", err)
 	}
 	for _, part := range []string{`"audio_url":"data:audio/mpeg;base64,QUJD"`, `"input_audio":{"data":"QUJD","format":"mp3"}`} {
 		body := `{"model":"lab","input":[{"role":"user","content":[{"type":"input_audio",` + part + `}]}]}`
@@ -61,6 +66,19 @@ func TestRefreshVideoIntegrity(t *testing.T) {
 	for _, s := range []string{strings.Replace(videoStart, `"video_id"`, `"file_id"`, 1), strings.Replace(videoResult, "QUJD", "!", 1), strings.Replace(videoResult, "call_a", "", 1), strings.Replace(videoResult, "QUJD", "QUJDRA==", 1)} {
 		if _, err := scanInput(protocols.ProtocolResponses, []byte(s), 3); err == nil {
 			t.Error("invalid video allowed")
+		}
+	}
+}
+func TestRefreshLimits(t *testing.T) {
+	p := admitInput(t, protocols.ProtocolOpenAI, chatInput(mixedParts))
+	for _, tc := range []struct {
+		count int
+		total int64
+		ok    bool
+	}{{2, 9, false}, {3, 8, false}, {3, 9, true}, {4, 10, true}, {0, 0, true}} {
+		v := p.Supports(Candidate{Passthrough: true, EgressProtocol: protocols.ProtocolOpenAI, MaxInputParts: tc.count, MaxTotalInputBytes: tc.total})
+		if v.OK != tc.ok {
+			t.Errorf("limits %+v: %+v", tc, v)
 		}
 	}
 }

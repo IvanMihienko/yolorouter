@@ -1132,6 +1132,9 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 				offer.InputModalities = strings.Join(policy.Modalities, ",")
 			}
 			offer.MaxInputBytes = policy.MaxBytes
+			offer.MaxTotalInputBytes = policy.MaxTotalBytes
+			offer.MaxInputParts = policy.MaxParts
+			offer.LegacyResponsesAudio = policy.LegacyResponsesAudio
 			offer.InputMIME = strings.Join(policy.MIME, ",")
 			offer.InlineOnly = policy.InlineOnly
 			offer.BlockURLFallback = offer.BlockURLFallback && !policy.AllowURLFallback
