@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
@@ -23,7 +24,18 @@ type signatureDigest = [sha256.Size]byte
 
 // The signature alone is not enough: moving it onto another function or
 // editing a thinking block is not a replay of the observed signed part.
-type signedPart struct{ token, block signatureDigest }
+type signedPart struct {
+	token  signatureDigest
+	layout partLayout
+}
+
+// Position includes ordinary blocks. Ordinal and last count only the opaque
+// members of this message, so independent turns need no history offset.
+type partLayout struct {
+	block, turn             signatureDigest
+	position, ordinal, last int
+}
+
 type signatureNamespace struct {
 	user, caller uint
 	alias        signatureDigest
@@ -39,7 +51,7 @@ type signatureOwner struct {
 }
 type signatureProof struct {
 	owner            signatureOwner
-	client, upstream signatureDigest
+	client, upstream partLayout
 }
 type signatureRecord struct {
 	proof     signatureProof
@@ -59,7 +71,10 @@ func (r *signatureRegistry) observe(ns signatureNamespace, owner signatureOwner,
 		return
 	}
 	for i, p := range client {
-		if p.token != upstream[i].token {
+		// Different codecs can place blocks differently, but must agree on
+		// which opaque members belong to each turn.
+		u := upstream[i]
+		if p.token != u.token || p.layout.ordinal != u.layout.ordinal || p.layout.last != u.layout.last {
 			return
 		}
 	}
@@ -77,7 +92,7 @@ func (r *signatureRegistry) observe(ns signatureNamespace, owner signatureOwner,
 	}
 	for i, p := range client {
 		idx := signatureIndex{ns, p.token}
-		proof := signatureProof{owner, p.block, upstream[i].block}
+		proof := signatureProof{owner, p.layout, upstream[i].layout}
 		old, ok := r.entries[idx]
 		if !ok && len(r.entries) >= signatureCapacity {
 			continue
@@ -96,13 +111,30 @@ func (r *signatureRegistry) resolve(ns signatureNamespace, parts []signedPart, n
 	defer r.mu.Unlock()
 	for i, p := range parts {
 		v, ok := r.entries[signatureIndex{ns, p.token}]
-		if !ok || !now.Before(v.until) || v.ambiguous || v.proof.client != p.block || i > 0 && owner != v.proof.owner {
+		if !ok || !now.Before(v.until) || v.ambiguous || v.proof.client != p.layout || i > 0 && owner != v.proof.owner {
 			return signatureOwner{}, nil, false
 		}
 		owner = v.proof.owner
 		out[i] = signedPart{p.token, v.proof.upstream}
 	}
-	return owner, out, len(parts) > 0
+	return owner, out, len(parts) > 0 && completeTurns(out)
+}
+
+// Check group boundaries even when a caller has only a slice of the parts.
+func completeTurns(parts []signedPart) bool {
+	for len(parts) > 0 {
+		first := parts[0].layout
+		if first.last < 0 || first.last >= len(parts) {
+			return false
+		}
+		for i, p := range parts[:first.last+1] {
+			if p.layout.ordinal != i || p.layout.last != first.last || p.layout.turn != first.turn {
+				return false
+			}
+		}
+		parts = parts[first.last+1:]
+	}
+	return true
 }
 
 func (rc *Exchange) signatureNamespace() signatureNamespace {
@@ -216,6 +248,7 @@ func (s *Service) observeSignedReply(rc *Exchange, protocol protocols.ProtocolID
 type signatureStream struct {
 	*ginClientResponse
 	parts   []signedPart
+	turns   []*turnLayout
 	invalid bool
 }
 
@@ -225,23 +258,74 @@ func (w *signatureStream) Flush() error {
 		// before that write, not just when the final log policy is applied.
 		w.rc.bodies.DropStream()
 		w.rc.suppressSignedBodies()
-		if !w.invalid && w.rc.ingress == protocols.ProtocolGemini && w.rc.signed.protocol == protocols.ProtocolGemini {
-			w.collectGemini(w.pending)
-		}
+	}
+	// An ordinary frame can precede or follow the first opaque block.
+	if !w.invalid && w.rc.ingress == protocols.ProtocolGemini && w.rc.signed.protocol == protocols.ProtocolGemini {
+		w.collectGemini(w.pending)
 	}
 	return w.ginClientResponse.Flush()
 }
 
 func (w *signatureStream) collectGemini(frame []byte) {
-	start, ok := protocols.SSEDataPayloadStart(frame)
-	if !ok {
-		w.invalid = true
-		return
+	// ScanJSON has already joined multiline events. A flush can also carry
+	// preamble directives, a blank line or a terminal without any parts.
+	for line := range bytes.Lines(frame) {
+		start, ok := protocols.SSEDataPayloadStart(line)
+		if !ok {
+			continue
+		}
+		data := bytes.TrimSpace(line[start:])
+		if len(data) == 0 || string(data) == "[DONE]" {
+			continue
+		}
+		root, valid := signatureEnvelope(data, true)
+		if !valid {
+			w.invalid = true
+			return
+		}
+		for i, v := range signatureList(root["candidates"]) {
+			candidate := signatureObject(v)
+			index := i
+			if raw, exists := candidate["index"]; exists {
+				n, ok := raw.(json.Number)
+				id, err := n.Int64()
+				if !ok || err != nil || id < 0 || id >= maxSignedParts {
+					w.invalid = true
+					return
+				}
+				index = int(id)
+			}
+			if !w.appendGemini(index, signatureObject(candidate["content"])) {
+				w.invalid = true
+				return
+			}
+		}
 	}
-	parts, valid := signedFields(protocols.ProtocolGemini, frame[start:], true)
-	if !valid || len(parts)+len(w.parts) > maxSignedParts {
-		w.invalid = true
-		return
+}
+
+// A native stream forwards the same parts on both wires. Accumulate by
+// candidate, not by SSE event, and keep only fixed-size layout metadata.
+func (w *signatureStream) appendGemini(index int, message map[string]any) bool {
+	if index >= maxSignedParts {
+		return false
 	}
-	w.parts = append(w.parts, parts...)
+	for len(w.turns) <= index {
+		w.turns = append(w.turns, nil)
+	}
+	if w.turns[index] == nil {
+		w.turns[index] = &turnLayout{}
+	}
+	turn := w.turns[index]
+	before := len(turn.parts)
+	if !turn.gemini(message, true) || len(w.parts)+len(turn.parts)-before > maxSignedParts {
+		return false
+	}
+	// relay.go publishes this snapshot only after successful completion.
+	w.parts = w.parts[:0]
+	for _, t := range w.turns {
+		if t != nil {
+			w.parts = append(w.parts, t.finish()...)
+		}
+	}
+	return true
 }

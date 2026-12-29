@@ -48,6 +48,16 @@ See [native input policy](../native-input/routing.md) for URL fallback and MIME 
 
 A matching dialect is insufficient to identify an upstream account. A process-local registry associates digests of observed signed parts with the caller, alias, actual model, route, destination version and credential identity. It retains at most 4,096 entries for ten minutes, with a limit of 128 signed parts. This is a routing check, not signature verification. The gateway does not mint signatures. Unknown, ambiguous, expired or changed bindings fail closed. Restarting or switching instances may require a fresh conversation. Retries may not move a signed continuation to another account. Signed bodies are excluded from persistence.
 
+The registry records the original client and upstream turn layouts separately.
+Each layout covers the entire ordered assistant turn, including ordinary
+neighbors, positions of signed blocks, and the boundary between messages.
+Continuation must preserve the complete corresponding turn on each wire.
+Unrelated history may precede it, and several independently observed complete
+turns can be included. This does not validate global conversation chronology.
+Only Gemini `contents` can carry signed model history. Neither
+`systemInstruction` nor `system_instruction` is a history container, regardless
+of a role supplied inside it. Ordinary system instructions remain supported.
+
 Complete native Gemini stream parts can establish provenance. Do not assume fragmented Chat or Messages signatures, or signatures translated during streaming, can establish a new binding. A signature received after an unsigned tool has already been emitted cannot amend that tool; the stream fails rather than claiming a signed success.
 
 The explicit Chat and Messages relays require `[DONE]` and `message_stop` respectively. Usage or a stop reason alone cannot complete the wire. A translated Responses error does not forward a raw vendor event: before commitment the gateway can reject the attempt, and after commitment it reports one caller-protocol error. Invalid native event data must not lend its event name to a recovery frame.

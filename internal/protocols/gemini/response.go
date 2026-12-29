@@ -55,14 +55,11 @@ type streamTool struct {
 
 // Gemini emits complete objects. A later call may finish first, but it
 // must not overtake an earlier part or be emitted again on empty deltas.
-func (e *StreamEncoder) flushTools(done bool) []protocols.SSEEvent {
+func (e *StreamEncoder) flushTools() []protocols.SSEEvent {
 	var events []protocols.SSEEvent
 	for len(e.pending) > 0 {
 		tool := e.pending[0]
 		args := strings.TrimSpace(tool.args.String())
-		if tool.args.Len() == 0 && done {
-			args = "{}"
-		}
 		if strings.TrimSpace(tool.start.Name) == "" || !strings.HasPrefix(args, "{") || !strings.HasSuffix(args, "}") || !json.Valid([]byte(args)) {
 			break
 		}
@@ -116,7 +113,7 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 		case protocols.DeltaToolCallArgs:
 			if tool := e.tools[d.Index]; tool != nil {
 				tool.args.WriteString(d.Arguments)
-				events = append(events, e.flushTools(false)...)
+				events = append(events, e.flushTools()...)
 			} else if strings.TrimSpace(d.Arguments) != "" {
 				e.malformedTool = true
 			}
@@ -132,7 +129,8 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 				events = append(events, protocols.SSEEvent{Data: string(value)})
 			}
 		case protocols.DeltaDone:
-			events = append(events, e.flushTools(true)...)
+			// A stop cannot turn a header without argument bytes into a call.
+			// Decoders signal a real empty object with an explicit {}.
 			e.stopReason = d.StopReason
 			e.hasStop = true
 		}

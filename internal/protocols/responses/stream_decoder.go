@@ -143,7 +143,7 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		// Keep terminal accounting even if an earlier tool event failed.
 		if d.upstreamErr == errResponsesTool {
 			switch evt.Type {
-			case "response.completed", "response.done", "response.failed", "response.incomplete":
+			case "response.completed", "response.done", "response.failed", "response.incomplete", "error":
 				return d.appendUsageDelta(nil, evt.Response), nil
 			}
 		}

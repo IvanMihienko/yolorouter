@@ -34,7 +34,9 @@ func SensitiveInput(body []byte) bool {
 			return true
 		}
 	}
-	return false
+	// Signed history must stay out of rejection logs even before admission.
+	// Match conservatively: the body may not be decodable here.
+	return signatureMarker(body)
 }
 
 // Keep a single source of content per part. An ambiguous input must not

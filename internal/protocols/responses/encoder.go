@@ -550,6 +550,7 @@ type StreamEncoder struct {
 	// Reasoning state
 	reasoningAdded  bool
 	reasoningItemID string
+	summary         strings.Builder
 
 	// Tool call state (keyed by IR index)
 	output     []any
@@ -576,6 +577,7 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 
 		case protocols.DeltaText:
 			events = append(events, e.ensureCreated()...)
+			events = append(events, e.closeReasoning()...)
 			events = append(events, e.ensureMessage()...)
 			e.accumulatedText += d.Text
 			events = append(events, e.makeEvent("response.output_text.delta", map[string]interface{}{
@@ -594,11 +596,19 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 				events = append(events, e.makeEvent("response.output_item.added", map[string]interface{}{
 					"output_index": e.outputIndex,
 					"item": map[string]interface{}{
-						"type": "reasoning",
-						"id":   e.reasoningItemID,
+						"type":    "reasoning",
+						"id":      e.reasoningItemID,
+						"summary": []any{},
 					},
 				}))
+				events = append(events, e.makeEvent("response.reasoning_summary_part.added", map[string]any{
+					"output_index":  e.outputIndex,
+					"summary_index": 0,
+					"item_id":       e.reasoningItemID,
+					"part":          map[string]any{"type": "summary_text", "text": ""},
+				}))
 			}
+			e.summary.WriteString(d.Text)
 			events = append(events, e.makeEvent("response.reasoning_summary_text.delta", map[string]interface{}{
 				"output_index":  e.outputIndex,
 				"summary_index": 0,
@@ -802,6 +812,9 @@ func (e *StreamEncoder) closeReasoning() []protocols.SSEEvent {
 	}
 	idx := e.outputIndex
 	id := e.reasoningItemID
+	text := e.summary.String()
+	e.summary.Reset()
+	part := map[string]any{"type": "summary_text", "text": text}
 	e.reasoningAdded = false
 	e.reasoningItemID = ""
 	e.outputIndex++
@@ -810,12 +823,20 @@ func (e *StreamEncoder) closeReasoning() []protocols.SSEEvent {
 			"output_index":  idx,
 			"summary_index": 0,
 			"item_id":       id,
+			"text":          text,
+		}),
+		e.makeEvent("response.reasoning_summary_part.done", map[string]any{
+			"output_index":  idx,
+			"summary_index": 0,
+			"item_id":       id,
+			"part":          part,
 		}),
 		e.makeEvent("response.output_item.done", map[string]interface{}{
 			"output_index": idx,
 			"item": map[string]interface{}{
-				"type": "reasoning",
-				"id":   id,
+				"type":    "reasoning",
+				"id":      id,
+				"summary": []any{part},
 			},
 		}),
 	}

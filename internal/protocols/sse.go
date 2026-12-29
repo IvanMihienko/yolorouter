@@ -284,16 +284,23 @@ const (
 	sseFailure
 )
 
+// FailureEvent reports an explicit error on the wire, independently of
+// any local validation error a decoder might return from Finish.
+func (s *SSEScanner) FailureEvent() bool { return s.terminal == sseFailure }
+
+// SuccessEvent reports a wire terminal that still needs decoder validation.
+func (s *SSEScanner) SuccessEvent() bool { return s.terminal == sseSuccess }
+
 // Complete requires both semantic completion and the protocol's wire terminal.
 // A Chat finish_reason or Claude message_delta can precede usage or an error.
 // Gemini has no required sentinel; the generic relay also trusts its decoder.
 func (s *SSEScanner) Complete(sawDone bool) bool {
-	if !sawDone || s.terminal == sseFailure {
+	if !sawDone || s.FailureEvent() {
 		return false
 	}
 	switch s.protocol {
 	case ProtocolOpenAI, ProtocolClaude, ProtocolResponses:
-		return s.terminal == sseSuccess
+		return s.SuccessEvent()
 	default:
 		return true
 	}

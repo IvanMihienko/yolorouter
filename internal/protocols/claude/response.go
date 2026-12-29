@@ -123,21 +123,20 @@ type StreamDecoder struct {
 	id          string
 	model       string
 	started     bool
-	completed   bool   // the stream is only considered naturally finished after message_stop
-	doneEmitted bool   // whether DeltaDone was already emitted during message_delta (standard upstream path)
-	upstreamErr error  // explicit upstream type:"error" event; makes Finish return an error so the caller cannot settle a failed run as success
-	blockType   string // current content_block type
-	blockIndex  int
-	toolNames   map[int]string
+	completed   bool  // the stream is only considered naturally finished after message_stop
+	doneEmitted bool  // whether DeltaDone was already emitted during message_delta (standard upstream path)
+	upstreamErr error // explicit upstream type:"error" event; makes Finish return an error so the caller cannot settle a failed run as success
 	toolCallIdx int
-	toolIdxMap  map[int]int // content block index -> tool call index
+	tools       map[int]*toolBlock // keyed by Messages content block index
+}
+
+type toolBlock struct {
+	index int // IR call index
+	input json.RawMessage
 }
 
 func NewStreamDecoder() *StreamDecoder {
-	return &StreamDecoder{
-		toolNames:  make(map[int]string),
-		toolIdxMap: make(map[int]int),
-	}
+	return &StreamDecoder{tools: make(map[int]*toolBlock)}
 }
 
 func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, error) {
@@ -218,19 +217,14 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		}
 
 	case "content_block_start":
-		if event.ContentBlock != nil {
-			d.blockType = event.ContentBlock.Type
-			d.blockIndex = event.Index
-			if event.ContentBlock.Type == "tool_use" {
-				d.toolNames[event.Index] = event.ContentBlock.Name
-				d.toolIdxMap[event.Index] = d.toolCallIdx
-				deltas = append(deltas, protocols.DeltaToolCallStart{
-					Index: d.toolCallIdx,
-					ID:    event.ContentBlock.ID,
-					Name:  event.ContentBlock.Name,
-				})
-				d.toolCallIdx++
+		if block := event.ContentBlock; block != nil && block.Type == "tool_use" {
+			if _, known := d.tools[event.Index]; known {
+				d.upstreamErr = errors.New("duplicate upstream claude tool block index")
+				break
 			}
+			d.tools[event.Index] = &toolBlock{index: d.toolCallIdx, input: block.Input}
+			deltas = append(deltas, protocols.DeltaToolCallStart{Index: d.toolCallIdx, ID: block.ID, Name: block.Name})
+			d.toolCallIdx++
 		}
 
 	case "content_block_delta":
@@ -247,18 +241,27 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 				deltas = append(deltas, protocols.DeltaThinking{Text: event.Delta.Thinking})
 			}
 		case "input_json_delta":
-			name := d.toolNames[event.Index]
-			tcIdx := d.toolIdxMap[event.Index]
-			if name != "" && event.Delta.PartialJSON != "" {
-				deltas = append(deltas, protocols.DeltaToolCallArgs{
-					Index:     tcIdx,
-					Arguments: event.Delta.PartialJSON,
-				})
+			tool, known := d.tools[event.Index]
+			if !known || event.Delta.PartialJSON == "" {
+				break // Includes server_tool_use blocks outside the IR.
+			}
+			if tool == nil {
+				d.upstreamErr = errors.New("upstream claude arguments after tool block stop")
+			} else {
+				tool.input = nil
+				deltas = append(deltas, protocols.DeltaToolCallArgs{Index: tool.index, Arguments: event.Delta.PartialJSON})
 			}
 		}
 
 	case "content_block_stop":
-		// nothing to do
+		// The start object (usually {}) is a placeholder until the block
+		// closes. Only use it when no actual argument bytes followed.
+		if tool := d.tools[event.Index]; tool != nil {
+			d.tools[event.Index] = nil // Remember closure without retaining the input.
+			if len(tool.input) > 0 {
+				deltas = append(deltas, protocols.DeltaToolCallArgs{Index: tool.index, Arguments: string(tool.input)})
+			}
+		}
 
 	case "message_delta":
 		if event.Delta != nil && event.Delta.StopReason != "" {

@@ -379,7 +379,26 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 		line = rewritePassthroughStreamModel(p.cand.EgressProtocol, line, p.meta.Model, &claudeModelRewritten)
 		deltas, _ := decoder.DecodeChunk(string(line))
 		accumulate(deltas)
+		// Responses validates calls on the terminal data line itself. Keep
+		// its usage, but do not commit or forward an invalid success event.
+		if p.cand.EgressProtocol == protocols.ProtocolResponses && scanner.SuccessEvent() && !sig.SawDone {
+			return currentUsage(), errors.New("invalid upstream Responses completion")
+		}
 
+		// A deadline is not a frame separator. Do not publish an unfinished
+		// success record and then append a recovery error to the same event.
+		if scanner.SuccessEvent() && scanner.Err() != nil && !protocols.IsBenignPostDoneReadErr(scanner.Err()) {
+			return currentUsage(), scanner.Err()
+		}
+		// A Messages stop can follow an invalid tool sequence. Validate
+		// before forwarding the success marker, while recovery is still possible.
+		if p.cand.EgressProtocol == protocols.ProtocolClaude && scanner.SuccessEvent() && isDataLine(line) {
+			tail, err := decoder.Finish()
+			accumulate(tail)
+			if err != nil {
+				return currentUsage(), errors.New("invalid upstream Messages completion")
+			}
+		}
 		forward, err := pump.admit(line)
 		if err != nil {
 			return currentUsage(), err
@@ -388,6 +407,13 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 			continue
 		}
 
+		// ScanJSON can return valid data and a read error together, before
+		// the blank line. Separate that data from the recovery event, but
+		// leave provider terminals (including failures) byte-for-byte intact.
+		if err := scanner.Err(); err != nil && !errors.Is(err, context.Canceled) &&
+			isDataLine(line) && !scanner.FailureEvent() && !scanner.SuccessEvent() {
+			line = append(line, '\n')
+		}
 		if _, werr := pump.tools.Client.Write(line); werr != nil {
 			return currentUsage(), fmt.Errorf("%w: passthrough write to client: %w", protocols.ErrClientWrite, werr)
 		}
@@ -398,10 +424,11 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 		complete = scanner.Complete(sig.SawDone)
 	}
 	// Drain deferred usage even if the last data line came with a read error.
-	// Never append a synthetic error to a provider failure already on the wire.
-	deltas, finishErr := decoder.Finish()
+	// An unfinished argument can fail Finish without any error on the wire.
+	// Only a forwarded failure event supersedes the read error or EOF policy.
+	deltas, _ := decoder.Finish()
 	accumulate(deltas)
-	if finishErr != nil && pump.committed {
+	if scanner.FailureEvent() && pump.committed {
 		if tools.Client.CallerGone() || errors.Is(scanner.Err(), context.Canceled) {
 			return currentUsage(), errClientDisconnected
 		}

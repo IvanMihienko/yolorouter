@@ -43,3 +43,27 @@ After the guards, each incompatible route returns 400 without a POST. `TestRefre
 - R01: a deferred Chat tool could appear after following text. Buffer subsequent visible deltas in order and retain exact argument fragments. Late metadata cannot silently replace previously emitted fields. See `internal/protocols/stream_block_order_test.go`.
 - R05: signed replay could follow normal candidate or account rotation. `TestRefreshR05SignatureSameOwner` verifies the issuing route; `TestRefreshR05SignatureUnknown`, `TestRefreshR05SignatureFailover`, `TestRefreshR05SignatureTwoAccounts` and `TestRefreshR05SignatureOtherCaller` require zero unauthorized sends. The registry is local to a gateway instance, not a durable ownership service.
 - R08: EOF after a stop reason and usage could trigger a synthesized success. A translated Responses error could commit a raw event and trigger another error. Malformed data could also leave an unrelated event name on a recovery frame. See `internal/gateway/r08_text_stream_test.go` for affirmative and negative controls.
+
+## Pending review contracts
+
+These cases supplement G01–G09. The [focused command and fixtures](verification.md#pending-review-cases) describe how to reproduce them; earlier integration results do not cover them.
+
+### R05 — rejected request bodies
+
+A rejection can occur before admission applies its normal capture policy. `TestRejectedInputBodyPrivacy` requires both raw and compressed request buffers to omit signed history, redacted thinking, truncated signatures and media, while retaining ordinary text. `TestAuthRejectionBodyPrivacy` checks the missing-key path separately: keep the 401 audit metadata, headers and local response, but no sensitive request sample, including escaped markers.
+
+**Retention limit:** a marker can occur after a seemingly safe prefix. Read at most 16 KiB plus one byte for the auth-rejection check. At exactly 16 KiB, permitted text can still be retained. Above that, drop the **entire request sample**, even for benign text; do not store a truncated prefix. This limits audit detail, not the size of accepted requests.
+
+### R01 — empty tools and Responses item order
+
+- `TestStreamItemOrderMessagesGemini` and `TestStreamItemOrderMessagesResponses`: a Messages `tool_use` starting with `input: {}` and no argument bytes must produce one `{}` call before subsequent text. Use the start object at the matching `content_block_stop` only if no nonempty fragments arrived. Never prepend `{}` to fragments or invent a call from a bare header at stream end.
+- `TestStreamItemOrderLateArguments`, `TestStreamItemOrderUnfinishedTool` and `TestStreamItemOrderTruncated`: late arguments, reused block indices and incomplete JSON must not yield a successful call sequence. A Gemini `MAX_TOKENS` finish may report usage without inventing an unfinished call. A missing `message_stop` must not produce a successful terminal.
+- `TestStreamItemOrderResponses`: reasoning followed by text must not reuse an output slot. Close the summary text, part and reasoning item before opening the message. Assign consecutive zero-based `output_index` values on addition, keep each ID stable, and preserve accumulated summary text. In `response.completed`, order `response.output` by addition, not by the order in which parallel calls finish.
+
+### R08 — native Responses recovery
+
+`TestR08NativeResponsesRecovery` distinguishes an unfinished tool from a failure already delivered by the provider:
+
+- Before commitment, malformed JSON or an invalid first completion must leave the client and capture empty and allow the next candidate. Retain reported usage even when rejecting an invalid completion.
+- After a partial argument delta, malformed JSON, unexpected EOF, a read deadline or an invalid completion must leave delivery incomplete. Preserve valid frames and append exactly one separate, sanitized `data:` record of type `error`, with no inherited `event:` name or false success. Supply the missing blank line if needed.
+- Clean EOF without a terminal and client cancellation leave the partial bytes alone; neither warrants a synthetic success or error. Forward a provider `error`, `response.failed` or `response.incomplete` once and stop. The first two signal failure; `response.incomplete` ends delivery without claiming a completed response. Preserve usage when supplied.

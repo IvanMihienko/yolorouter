@@ -8,6 +8,8 @@ Both environments passed the isolated SDK suite and the full Hermes run separate
 
 At `97f0eea`, dev again passed **49/49**, including the strict **32/32** grid, plus SDK and isolated Hermes runs. ARM64 staging still ran `lab-fd1cbb8`; the successful push and PR CI runs for `124d10b` also predate `97f0eea`. None of these runs covers the later R04 guards below.
 
+A later clean dev build with the R04 guards passed **49/49** Playwright tests, including **32 distinct routes and modes** (16 JSON, 16 streams). SDK and isolated Hermes checks passed sequentially after Playwright. Push and pull-request CI each passed five jobs for that earlier head. CI built both Linux architectures but ran the image tests on **AMD64**. Neither those runs nor the older ARM64 stage verifies the [pending review cases](#pending-review-cases).
+
 ## Regression map
 
 | Group | Where to reproduce | What was checked |
@@ -43,6 +45,24 @@ The 130-row provider matrix is not a count of these subtests. See the
 
 **R08 at `97f0eea`.** A synthetic transport and virtual clock in [sse_delivery_test.go](../../internal/gateway/sse_delivery_test.go) distinguish comment-only timeout (502) from timeout after visible data (HTTP 200, `stream_partial`). Heartbeats cannot extend the 5.5-second attempt; a terminal at four seconds succeeds without EOF. All three log one attempt and no token cost. The [Messages receiver](../../internal/gateway/gemini_settlement_test.go) supplies tool argument fragments to a Gemini client: valid completion emits one `STOP`; malformed arguments before commitment produce 502, while late junk after commitment produces an in-stream error and `stream_partial`, with reported usage retained. Neither failure emits a successful finish. These are synthetic log and delivery checks, not provider billing measurements.
 
+## Pending review cases
+
+These are test expectations, not results from the earlier dev or CI runs. Run them with the offline fixtures before repeating the integration checks:
+
+```bash
+go test -count=1 ./internal/gateway ./internal/middleware ./internal/protocols \
+  -run '^(TestRejectedInputBodyPrivacy|TestAuthRejectionBodyPrivacy|TestStreamItemOrder.*|TestR08NativeResponsesRecovery)$'
+```
+
+| Group | Test and fixture | What to compare |
+|---|---|---|
+| R05 | [TestRejectedInputBodyPrivacy](../../internal/gateway/native_input_privacy_test.go) and [TestAuthRejectionBodyPrivacy](../../internal/middleware/api_key_auth_privacy_test.go) | Check both gateway request buffers before admission, then the persisted 401 audit row. Compare signed, redacted, escaped and media cases with ordinary text, text at 16 KiB and a marker beyond the cap. |
+| R01 | [TestStreamItemOrderMessagesGemini and TestStreamItemOrderMessagesResponses](../../internal/protocols/stream_item_order_test.go) | Compare the position and arguments of a closed empty tool with a start object and fragmented input. Include same-name calls finishing in reverse order on Gemini. Check `TestStreamItemOrderLateArguments`, `TestStreamItemOrderUnfinishedTool` and `TestStreamItemOrderTruncated` separately. |
+| R01 | [TestStreamItemOrderResponses](../../internal/protocols/stream_item_order_test.go) | Reconstruct alternating reasoning, text and parallel calls from public SSE events. Match IDs and deltas to `output_index` and compare each finished item with the same slot in `response.completed`. |
+| R08 | [TestR08NativeResponsesRecovery](../../internal/gateway/responses_recovery_test.go) | Parse native Responses frames independently and compare client bytes with capture. Check the commitment boundary, partial arguments, missing separator, read errors, usage and provider terminals. |
+
+See the [defect register](bugs.md#pending-review-contracts) for the expected outcomes and limits. These privacy tests do not establish signed-turn layout or issuer binding.
+
 ## Reproduce locally
 
 Use only the [isolated lab](../../lab/README.md). Run `bash lab/lab.sh install` for a fresh checkout. Use the pinned bank from lab preparation. Before staging check disk space in the Docker VM and verify the target architecture. Do not run the SDK suite concurrently with Playwright on the same environment.
@@ -55,6 +75,7 @@ golangci-lint run --timeout 5m ./...
 go test -race -count=1 -p 3 ./internal/protocols/... ./internal/gateway/... ./internal/middleware ./internal/router ./internal/service/safehttp
 (cd frontend && npx --no-install vue-tsc -b && npx --no-install vitest run --maxWorkers=3 && npx --no-install vite build)
 python3 docs/compatibility/check.py --self-test
+python3 docs/compatibility/check.py --registrations
 bash lab/lab.sh test dev
 bash lab/sdk/smoke.sh dev
 bash lab/lab.sh compile arm64
@@ -68,6 +89,12 @@ Start dev separately with `bash lab/lab.sh dev`. SDK setup and read-only source 
 
 ## Post-review integration checks
 
-Run `go test -count=1 ./internal/gateway ./internal/protocols -run 'TestRefreshR01Tools|TestRefreshR04|TestRefreshR05|TestR08|TestTheModalityStreamsWhatItPromises|TestStreamTools|TestStreamBlock'` with the offline lab configuration. Run the full protocol suite too: the targeted selector is not the entire regression set.
+Run `go test -count=1 ./internal/gateway ./internal/protocols -run 'TestRefreshR01Tools|TestRefreshR04|TestRefreshR05|TestTurnLayout.*|TestR08|TestTheModalityStreamsWhatItPromises|TestStreamTools|TestStreamBlock'` with the offline lab configuration. Run the full protocol suite too: the targeted selector is not the entire regression set.
 
 The two-provider R05 controls exercise multiple synthetic accounts. The expected result for a missing owner is no foreign request, not an automatic fallback. R08 distinguishes a terminal without a trailing blank line from an absent terminal. Report the image ID, actual binary version and revision separately; passing a dev run or mounting a binary into a previous container does not verify a newly built staging image.
+
+`TestTurnLayoutIndependentRepresentations` checks complete message groups on
+both wires rather than comparing a request with itself. `TestTurnLayoutOrder`
+checks positions relative to ordinary parts. `TestTurnLayoutGeminiInstructionScope`
+checks both system instruction spellings, with and without signed history.
+Use the HTTP continuation tests alongside these in-memory layout checks.
