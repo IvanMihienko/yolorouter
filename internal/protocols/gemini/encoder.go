@@ -24,6 +24,9 @@ func (RequestEncoder) SetupRequest(req *http.Request, apiKey string) {
 }
 
 func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, error) {
+	if err := protocols.ValidateMediaEncoding(ir, protocols.ProtocolGemini); err != nil {
+		return nil, err
+	}
 	// System instruction
 	geminiReq := map[string]interface{}{}
 	if ir.System != "" {
@@ -161,6 +164,8 @@ func encodeGeminiParts(msg protocols.IRMessage) []interface{} {
 			parts = append(parts, map[string]interface{}{"text": v.Text})
 		case protocols.BlockThinking:
 			parts = append(parts, map[string]interface{}{"text": v.Thinking, "thought": true})
+		case protocols.BlockMedia:
+			parts = append(parts, v.WirePart(protocols.ProtocolGemini))
 		case protocols.BlockImage:
 			if v.IsURL {
 				parts = append(parts, map[string]interface{}{

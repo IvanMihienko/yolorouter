@@ -327,6 +327,10 @@ func decodeOpenAIUserContent(content json.RawMessage) []protocols.IRContentBlock
 				blocks = append(blocks, *img)
 			}
 		default:
+			if media, ok := protocols.InputPart(protocols.ProtocolOpenAI, p); ok {
+				blocks = append(blocks, media)
+				continue
+			}
 			// Pass through as text
 			if text, ok := p["text"].(string); ok {
 				blocks = append(blocks, protocols.BlockText{Text: text})

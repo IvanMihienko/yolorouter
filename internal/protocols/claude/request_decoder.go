@@ -217,6 +217,13 @@ func decodeClaudeMessages(wires []claudeMessageWire) ([]protocols.IRMessage, err
 				}
 				current.Content = append(current.Content, protocols.BlockText{Text: b.Text})
 				hasContent = true
+			case "document":
+				if b.Source == nil {
+					return nil, fmt.Errorf("missing document source")
+				}
+				p, _ := protocols.InputPart(protocols.ProtocolClaude, map[string]any{"type": "document", "source": map[string]any{"type": b.Source.Type, "data": b.Source.Data, "media_type": b.Source.MediaType, "url": b.Source.URL}})
+				current.Content = append(current.Content, p)
+				hasContent = true
 			case "image":
 				if b.Source == nil {
 					continue

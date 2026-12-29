@@ -23,6 +23,9 @@ func (RequestEncoder) SetupRequest(req *http.Request, apiKey string) {
 }
 
 func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, error) {
+	if err := protocols.ValidateMediaEncoding(ir, protocols.ProtocolOpenAI); err != nil {
+		return nil, err
+	}
 	msgs := make([]interface{}, 0, len(ir.Messages)+1)
 
 	// System message
@@ -227,6 +230,8 @@ func encodeOpenAIMessage(msg protocols.IRMessage) ([]interface{}, error) {
 				reasoning += v.Thinking
 			case protocols.BlockRedactedThinking:
 				// skip
+			case protocols.BlockMedia:
+				contentParts = append(contentParts, v.WirePart(protocols.ProtocolOpenAI))
 			case protocols.BlockImage:
 				url := fmt.Sprintf("data:%s;base64,%s", v.MediaType, v.Data)
 				if v.IsURL {

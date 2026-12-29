@@ -24,6 +24,9 @@ func (RequestEncoder) SetupRequest(req *http.Request, apiKey string) {
 }
 
 func (RequestEncoder) EncodeRequest(irReq *protocols.IRRequest) (json.RawMessage, error) {
+	if err := protocols.ValidateMediaEncoding(irReq, protocols.ProtocolClaude); err != nil {
+		return nil, err
+	}
 	req := map[string]interface{}{
 		"model":      irReq.Model,
 		"max_tokens": 4096,
@@ -180,6 +183,8 @@ func encodeClaudeUserMessage(msg protocols.IRMessage) interface{} {
 				"type": "text",
 				"text": v.Text,
 			})
+		case protocols.BlockMedia:
+			blocks = append(blocks, v.WirePart(protocols.ProtocolClaude))
 		case protocols.BlockImage:
 			if v.IsURL {
 				blocks = append(blocks, map[string]interface{}{

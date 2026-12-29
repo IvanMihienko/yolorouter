@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
@@ -159,11 +160,20 @@ func decodeGeminiContent(content geminiContent, nameToID map[string]string) *pro
 				Content:   json.RawMessage(marshalJSON(part.FunctionResp.Response)),
 			})
 
-		case part.InlineData != nil:
-			blocks = append(blocks, protocols.BlockImage{
-				MediaType: part.InlineData.MimeType,
-				Data:      part.InlineData.Data,
-			})
+		case part.InlineData != nil || part.InlineSnake != nil || part.FileData != nil || part.FileSnake != nil:
+			wire := map[string]any{}
+			if f := cmp.Or(part.FileData, part.FileSnake); f != nil {
+				wire["fileData"] = map[string]any{"mimeType": cmp.Or(f.MimeType, f.MimeSnake), "fileUri": cmp.Or(f.FileURI, f.FileSnake)}
+			} else {
+				b := cmp.Or(part.InlineData, part.InlineSnake)
+				wire["inlineData"] = map[string]any{"mimeType": cmp.Or(b.MimeType, b.MimeSnake), "data": b.Data}
+			}
+			m, _ := protocols.InputPart(protocols.ProtocolGemini, wire)
+			if m.Kind == "image" {
+				blocks = append(blocks, protocols.BlockImage{MediaType: m.MIME, Data: m.Data, IsURL: m.URL})
+			} else {
+				blocks = append(blocks, m)
+			}
 
 		case part.Text != "":
 			if part.Thought != nil && *part.Thought {
