@@ -166,10 +166,20 @@ jobs:
             test "$(docker image inspect "yolorouter-lab:$arch" --format '{{.Architecture}}')" = "$arch"
           done
           docker tag yolorouter-lab:amd64 yolorouter-lab:stage
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check protocol inventory and install isolated SDK test dependencies
+        run: |
+          python3 docs/compatibility/check.py
+          python3 -m venv .scratch/protocol-refresh/sdk/.venv
+          .scratch/protocol-refresh/sdk/.venv/bin/python -m pip install --only-binary=:all: -r lab/sdk/requirements.txt
+          bash lab/sdk/smoke.sh test
       - name: Run browser and API regressions against the built image
         run: |
           bash lab/lab.sh stage --prebuilt
           bash lab/lab.sh test stage
+          bash lab/sdk/smoke.sh sdk-stage
       - name: Stop the isolated stack
         if: always()
         run: bash lab/lab.sh down

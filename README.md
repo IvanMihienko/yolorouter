@@ -598,6 +598,8 @@ dashboard, so prompt-cache savings are a number you can see rather than a feelin
 
 ## Documentation
 
+[Agent protocol compatibility, tested routes and known limits](docs/compatibility/README.md)
+
 | Topic | Link |
 | --- | --- |
 | Installation (all platforms, from source) | [Installation](https://yolorouter.com/docs/self-hosted/installation?utm_source=oss-readme&utm_medium=repo) |

@@ -4,11 +4,11 @@ Checked 2026-12-29. The independent loopback fixture passed. **Fixture success i
 
 ## Run from the repository root
 
-Use `uv` and CPython 3.13 on the host. Only `install` needs public package downloads. It installs pinned wheels into `.scratch/protocol-refresh/sdk/.venv`, not into Hermes. The two read-only paths below identify the source and dependency generation tested on this Mac. On another install select the matching source and **venv interpreter** explicitly, not the CLI, base interpreter, a profile, or a guessed latest generation.
+Use `uv` and CPython 3.13 on the host. Only `install` needs public package downloads. It installs pinned wheels into `.scratch/protocol-refresh/sdk/.venv`, not into Hermes. Set two read-only paths for the source checkout and virtual environment. For SDK tests without Hermes, use `bash lab/sdk/smoke.sh sdk-dev` or `sdk-stage` after installation; these check eight dispatches. On another install select the matching source and **venv interpreter** explicitly, not the CLI, base interpreter, a profile, or a guessed latest generation.
 
 ```bash
-export LAB_HERMES_SOURCE="$HOME/.hermes/hermes-agent"
-export LAB_HERMES_PYTHON="$HOME/.hermes/installs/d6f3dc5ac63cb5f3/environments/32ddf9580bf745969759271bcdb7e706/venv/bin/python"
+export LAB_HERMES_SOURCE="${HERMES_SOURCE_DIR:?set the source checkout directory}"
+export LAB_HERMES_PYTHON="${HERMES_VENV_DIR:?set the matching virtual environment}/bin/python"
 bash lab/sdk/smoke.sh install
 bash lab/sdk/smoke.sh test      # mocked admin API and cleanup; no lab needed
 bash lab/sdk/smoke.sh fixture   # real clients, disposable 127.0.0.1 server; no router
@@ -24,7 +24,7 @@ Verify service ownership, current build, dedicated test databases and no global 
 
 The controller and each worker get fresh homes. Workers run with `-IB`, an allowlisted environment, temporary working directory, no inherited provider credentials, bytecode writes or lazy installs. Python audit hooks limit connections to the selected numeric loopback address and port, block subprocess launches and restrict file writes. This is a test harness for trusted installed code, not an OS sandbox. The synthetic grant travels via stdin, not command arguments. Do not supply any real credentials. Hermes may check local server metadata (`/api/show`); it is not an inference call.
 
-Expect `PASS fixture`, `PASS dev` or `PASS stage` and exit 0. A nonzero exit is not a pass even if individual cases printed `PASS`. Worker failures report class, source location and HTTP status when available, not request bodies. The lab counter must increase by exactly 12 after provisioning: seven current SDK requests, three requests from Hermes adapter output and two streaming agent requests. The counter alone does not prove body integrity.
+Expect `PASS fixture`, `PASS dev` or `PASS stage` and exit 0. A nonzero exit is not a pass even if individual cases printed `PASS`. Worker failures report class, source location and HTTP status when available, not request bodies. The lab counter must increase by exactly 13 after provisioning: eight current SDK requests, three requests from Hermes adapter output and two streaming agent requests. The counter alone does not prove body integrity.
 
 ## Evidence and limits
 
@@ -34,7 +34,7 @@ The [SDK pins](../../lab/sdk/requirements.txt) match the [release checks](source
 |---|---|---|
 | [OpenAI Python 3.76.1](https://github.com/openai/openai-python/tree/v3.76.1/src/openai/types/responses) | `chat.completions.create` and `responses.create` | Chat `stop` and usage; Responses `completed`, usage and parsed `output_text`. The generated message-content union lists text, image and file. `ResponseInputFileParam` is typed; the [documented audio](https://developers.openai.com/api/docs/guides/audio-understanding/) `input_audio` with top-level `audio_url` uses dictionary passthrough, checked on the serialized request, not a claimed typed SDK feature. |
 | [Anthropic Python 2.25.0](https://github.com/anthropics/anthropic-sdk-python/tree/v2.25.0/src/anthropic/resources/messages) | `messages.create` at `/v1/messages` | Parsed text, `end_turn`, input/output usage. |
-| [Google Gen AI Python 3.12.0](https://github.com/googleapis/python-genai/tree/v3.12.0/google/genai) | `Content`, `Part`, `models.generate_content` | Alias in `/v1beta/models/{alias}:generateContent`, parsed text, `STOP` and total usage. |
+| [Google Gen AI Python 3.12.0](https://github.com/googleapis/python-genai/tree/v3.12.0/google/genai) | `Content`, `Part`, `models.generate_content` | Alias in `/v1/models/{alias}:generateContent` and `/v1beta/models/{alias}:generateContent`, parsed text, `STOP` and total usage. |
 | Installed Hermes Agent v1.0.2, `750c82d8c6ea29fe0d431cd71d4baef86692eb64` | Real Chat `AIAgent.run_conversation`; separate Chat, Codex Responses and Messages converters | Two streaming requests, one registry invocation and `PONG`. Installed dependencies: OpenAI 2.54.0 and Anthropic 0.125.0. Pre-existing edits in `agent/chat_completion_helpers.py` and its length-continuation test were not changed. No standalone native Gemini transport was found in the isolated core registry; the Google SDK check is not a Hermes Gemini pass. |
 
 ### What the tool cycle proves
