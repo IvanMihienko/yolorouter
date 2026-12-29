@@ -1,6 +1,7 @@
 package safehttp
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -408,7 +409,19 @@ func serveSocksConn(conn net.Conn, mu *sync.Mutex, got *string) {
 	if _, err := conn.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}
-	// The tunneled request never needs a real upstream: answer immediately.
+	// Consume the tunneled GET before replying. Closing a TCP socket with
+	// unread request bytes can reset the connection on Windows.
+	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		return
+	}
+	tunneled, err := http.ReadRequest(bufio.NewReader(conn))
+	if err != nil {
+		return
+	}
+	defer func() { _ = tunneled.Body.Close() }()
+	if tunneled.Method != http.MethodGet || tunneled.Host != host {
+		return
+	}
 	_, _ = conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nviasock"))
 }
 
