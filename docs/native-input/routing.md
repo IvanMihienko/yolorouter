@@ -20,7 +20,7 @@ Rows describe representations, **not a claim that every model or every compatibl
 
 | Input | Chat | Responses | Messages | Gemini |
 |---|---|---|---|---|
-| WAV/MP3 bytes | `input_audio` | `input_audio` extension | — | `inlineData` audio MIME |
+| WAV/MP3 bytes | `input_audio.input_audio` (data + format) | `input_audio.audio_url` (data URI); optional nested dialect | — | `inlineData` audio MIME |
 | Video bytes | `video_url.url` data URI | `input_video.video_url` data URI | — | `inlineData` video MIME |
 | PDF | `file.file_data` | `input_file.file_data` | `document.source` base64 | `inlineData` application/pdf |
 | UTF-8 text document | `file.file_data` | `input_file.file_data` | `document.source` text | `inlineData` text/plain |
