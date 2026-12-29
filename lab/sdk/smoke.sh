@@ -22,9 +22,10 @@ case "${1:-}" in
     clean "$uv" --no-config pip check --python "$py"
     ;;
   test) clean "$py" -IB lab/sdk/test_runner.py ;;
+  sdk-dev|sdk-stage) clean "$py" -IB lab/sdk/run.py "${1#sdk-}" --sdk-only ;;
   fixture|dev|stage)
     clean "$py" -IB lab/sdk/run.py "$1" --hermes-source "${LAB_HERMES_SOURCE:?set LAB_HERMES_SOURCE}" \
       --hermes-python "${LAB_HERMES_PYTHON:?set LAB_HERMES_PYTHON}"
     ;;
-  *) printf 'Usage: bash lab/sdk/smoke.sh install|test|fixture|dev|stage\n' >&2; exit 2 ;;
+  *) printf 'Usage: bash lab/sdk/smoke.sh install|test|fixture|dev|stage|sdk-dev|sdk-stage\n' >&2; exit 2 ;;
 esac

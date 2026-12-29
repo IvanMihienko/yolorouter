@@ -294,7 +294,7 @@ func validateIngressBody(ingress protocols.ProtocolID, body []byte, externalMode
 // from the action on the LAST colon (a model name itself never contains a
 // colon, but splitting on the last one is the robust choice regardless) and
 // URL-decoded, since a model name may itself be percent-encoded. ok is false
-// for anything that isn't exactly /v1beta/models/{model}:{action} with a
+// for anything that isn't exactly /{v1,v1beta}/models/{model}:{action} with a
 // recognized action and a non-empty model: a path missing the prefix, a
 // segment with no colon, an unknown action, or an empty (or
 // empty-after-decoding) model.
@@ -316,6 +316,9 @@ func validateIngressBody(ingress protocols.ProtocolID, body []byte, externalMode
 // (internal/router/router_test.go) for the routing-layer proof.
 func parseGeminiPath(path string) (model string, stream bool, ok bool) {
 	rest, matched := strings.CutPrefix(path, geminiIngressPathPrefix)
+	if !matched {
+		rest, matched = strings.CutPrefix(path, geminiStablePrefix)
+	}
 	if !matched {
 		return "", false, false
 	}

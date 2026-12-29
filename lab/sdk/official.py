@@ -70,13 +70,15 @@ def smoke(url, model, key):
                 and msg.usage.input_tokens == 4 and msg.usage.output_tokens == 2, 'Messages')
         print('PASS Anthropic Messages')
 
-    options = types.HttpOptions(base_url=url, api_version='v1beta', timeout=10000,
-                                httpx_client=transport(), retry_options=types.HttpRetryOptions(attempts=1))
-    with genai.Client(api_key=key, http_options=options) as google:
-        content = types.Content(role='user', parts=[types.Part.from_text(text='ping')])
-        result = google.models.generate_content(model=model, contents=[content])
-        require(result.text == 'PONG' and result.candidates[0].finish_reason == types.FinishReason.STOP
-                and result.usage_metadata.total_token_count == 6, 'generateContent')
-        print('PASS Google Gen AI generateContent')
+    for revision in ('v1beta', 'v1'):
+        options = types.HttpOptions(base_url=url, api_version=revision, timeout=10000,
+                                    httpx_client=transport(), retry_options=types.HttpRetryOptions(attempts=1))
+        with genai.Client(api_key=key, http_options=options) as google:
+            content = types.Content(role='user', parts=[types.Part.from_text(text='ping')])
+            result = google.models.generate_content(model=model, contents=[content])
+            require(result.text == 'PONG' and result.candidates[0].finish_reason == types.FinishReason.STOP
+                    and result.usage_metadata.total_token_count == 6, 'generateContent')
+            print('PASS Google Gen AI generateContent', revision)
     require(paths == ['/v1/chat/completions'] + ['/v1/responses'] * 4 +
-            ['/v1/messages', f'/v1beta/models/{model}:generateContent'], 'SDK request paths')
+            ['/v1/messages', f'/v1beta/models/{model}:generateContent',
+             f'/v1/models/{model}:generateContent'], 'SDK request paths')

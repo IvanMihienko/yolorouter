@@ -137,7 +137,7 @@ func resolveAPIKey(c *gin.Context) (raw string, conflict bool) {
 	if add(c.GetHeader("X-Api-Key")) {
 		return "", true
 	}
-	if gateway.IsGeminiIngressPath(c.Request.URL.Path) {
+	if c.Request.Method == "POST" && gateway.IsGeminiIngressPath(c.Request.URL.Path) {
 		if add(c.GetHeader("x-goog-api-key")) {
 			return "", true
 		}

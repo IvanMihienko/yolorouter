@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PDF = (ROOT / 'internal/service/providerclient/media/check.pdf').read_bytes()
 WAV = (ROOT / 'internal/service/providerclient/media/check.wav').read_bytes()
 PROMPT = 'inspect'
-DISPATCHES = 12  # seven current SDK requests, three adapter requests, two agent turns
+SDK_DISPATCHES = 8
+DISPATCHES = SDK_DISPATCHES + 5  # three Hermes adapter requests, two agent turns
 
 
 def require(condition, label):

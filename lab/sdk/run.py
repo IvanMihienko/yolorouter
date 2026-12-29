@@ -9,13 +9,13 @@ import tempfile
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DISPATCHES, ROOT, require
+from common import DISPATCHES, SDK_DISPATCHES, ROOT, require
 
 SCRATCH = ROOT / '.scratch/protocol-refresh/sdk'
 
 
 @contextmanager
-def lab(target):
+def lab(target, expected=DISPATCHES):
     import httpx2
 
     port, mock_port, upstream = {
@@ -71,7 +71,7 @@ def lab(target):
 
             before = count()
             yield port, alias, grant['plaintext_key']
-            require(count() - before == DISPATCHES, 'unexpected lab-observe dispatch count; run exclusively')
+            require(count() - before == expected, 'unexpected lab-observe dispatch count; run exclusively')
         finally:
             try:
                 if key_id is not None:
@@ -98,18 +98,24 @@ def worker(client, python, source, port, model, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', choices=['fixture', 'dev', 'stage'])
-    parser.add_argument('--hermes-source', required=True, type=Path)
-    parser.add_argument('--hermes-python', required=True, type=Path)
+    parser.add_argument('--sdk-only', action='store_true')
+    parser.add_argument('--hermes-source', type=Path)
+    parser.add_argument('--hermes-python', type=Path)
     args = parser.parse_args()
-    require((args.hermes_source / 'run_agent.py').is_file() and args.hermes_python.is_file(), 'Hermes paths')
+    if not args.sdk_only:
+        require(args.hermes_source and args.hermes_python and (args.hermes_source / 'run_agent.py').is_file()
+                and args.hermes_python.is_file(), 'Hermes paths')
+    elif args.target == 'fixture':
+        parser.error('SDK-only mode requires dev or stage')
     if args.target == 'fixture':
         from fixture import fixture
         context = fixture()
     else:
-        context = lab(args.target)
+        context = lab(args.target, SDK_DISPATCHES if args.sdk_only else DISPATCHES)
     with context as grant:
         worker('sdk', sys.executable, None, *grant)
-        worker('hermes', args.hermes_python.absolute(), args.hermes_source.resolve(), *grant)
+        if not args.sdk_only:
+            worker('hermes', args.hermes_python.absolute(), args.hermes_source.resolve(), *grant)
     print('PASS', args.target)
 
 

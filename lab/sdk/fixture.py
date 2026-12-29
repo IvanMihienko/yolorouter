@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == '/v1/messages':
             reply = dict(type='message', id='msg_lab', role='assistant', model=model, usage=usage,
                          content=[dict(type='text', text=text)], stop_reason='end_turn')
-        elif self.path == f'/v1beta/models/{model}:generateContent':
+        elif self.path in (f'/v1beta/models/{model}:generateContent', f'/v1/models/{model}:generateContent'):
             content = dict(role='model', parts=[dict(text=text)])
             reply = dict(candidates=[dict(index=0, content=content, finishReason='STOP')],
                          usageMetadata=dict(promptTokenCount=4, candidatesTokenCount=2, totalTokenCount=6))
