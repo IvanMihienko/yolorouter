@@ -36,6 +36,18 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			writeErr = json.NewEncoder(w).Encode(v)
 		}
 	}
+	event := func(name string, v obj) {
+		if name != "" {
+			v["type"] = name
+			write("event: %s\n", name)
+		}
+		write("data: ")
+		send(v)
+		write("\n")
+		if writeErr == nil {
+			writeErr = http.NewResponseController(w).Flush()
+		}
+	}
 	path := r.URL.Path
 	if path == "/lab/observed" && r.Method == "GET" {
 		send(obj{"count": observed.Load()})
@@ -59,6 +71,8 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		Max      int               `json:"max_tokens"`
 		Tools    []json.RawMessage `json:"tools"`
 		Messages []chatTurn        `json:"messages"`
+		Input    any               `json:"input"`
+		Contents []gridTurn        `json:"contents"`
 	}
 	if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in) != nil {
 		http.Error(w, "expected JSON POST", 400)
@@ -109,20 +123,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		text = strings.Repeat("43 15 9 147 32 70 11 64 37 19 ", 31)
 	}
 	stream := in.Stream || strings.Contains(path, ":streamGenerateContent")
+	grid := strings.HasPrefix(path, "/grid/")
+	if grid {
+		var ok bool
+		text, ok = gridEvidence(r, model, stream, in.Messages, in.Input, in.Contents)
+		if !ok {
+			http.Error(w, "unexpected lab wire contract", 400)
+			return
+		}
+	}
 	if stream {
 		w.Header().Set("Content-Type", "text/event-stream")
-	}
-	event := func(name string, v obj) {
-		if name != "" {
-			v["type"] = name
-			write("event: %s\n", name)
-		}
-		write("data: ")
-		send(v)
-		write("\n")
-		if writeErr == nil {
-			writeErr = http.NewResponseController(w).Flush()
-		}
 	}
 	if stream && model == "lab-broken" && numeric {
 		event("", obj{"choices": []obj{{"index": 0, "delta": obj{"content": "42"}}}})
@@ -140,6 +151,9 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		if stream {
 			for _, choice := range []obj{{"index": 0, "delta": reply, "finish_reason": nil}, {"index": 0, "delta": obj{}, "finish_reason": reason}} {
 				event("", obj{"id": "chatcmpl-lab", "object": "chat.completion.chunk", "model": model, "choices": []obj{choice}})
+			}
+			if grid {
+				event("", obj{"id": "chatcmpl-lab", "object": "chat.completion.chunk", "model": model, "choices": []obj{}, "usage": obj{"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6}})
 			}
 			write("data: [DONE]\n\n")
 			return
