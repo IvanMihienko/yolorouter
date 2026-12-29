@@ -120,9 +120,10 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 		return nil
 	}
 	key, field := "messages", "content"
-	if proto == protocols.ProtocolGemini {
+	switch proto {
+	case protocols.ProtocolGemini:
 		key, field = "contents", "parts"
-	} else if proto == protocols.ProtocolResponses {
+	case protocols.ProtocolResponses:
 		key = "input"
 	}
 	if hasMediaFields(root) {
@@ -135,7 +136,7 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 			return nil, errors.New("media requires message content")
 		}
 		role, _ := msg["role"].(string)
-		native := role != "user" && !(proto == protocols.ProtocolGemini && role == "")
+		native := role != "user" && (proto != protocols.ProtocolGemini || role != "")
 		if err := scan(msg[field], native, 0); err != nil {
 			return nil, err
 		}
