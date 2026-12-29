@@ -115,6 +115,7 @@ func Model(m *model.Model) rows.Model {
 		// reasoning clear act on an undeclaration.
 		SupportsTools:     m.SupportsTools,
 		SupportsReasoning: m.SupportsReasoning,
+		InputModalities:   m.InputModalities,
 		OutputModalities:  m.OutputModalities,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         m.UpdatedAt,

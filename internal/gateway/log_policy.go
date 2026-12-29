@@ -82,6 +82,10 @@ func (v *payloadLogView) renderBody(k BodyKind, contentType string, body []byte)
 // needs to see.
 func (rc *Exchange) applyBodyLogPolicy() {
 	v := rc.payloadLog
+	// A rejected media request may never have acquired a payload policy.
+	if v == nil && SensitiveInput(rc.bodies.Request()) {
+		v = &payloadLogView{}
+	}
 	if v == nil {
 		return
 	}

@@ -125,6 +125,7 @@ type Model struct {
 	// clear reads the value stamped on each landing candidate; undeclared
 	// never refuses and never strips.
 	SupportsReasoning *bool
+	InputModalities   string
 	OutputModalities  string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
