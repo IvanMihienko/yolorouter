@@ -382,6 +382,22 @@ func TestAgentRefreshR01ResponsesIndex(t *testing.T) {
 	}
 }
 func TestAgentRefreshR05Storage(t *testing.T) {
+	// Omitted function strictness independently requires native Responses.
+	// Prove the target accepts the same request without the storage control.
+	t.Run("storage_only", func(t *testing.T) {
+		const prefix = `{"input":"hello"`
+		base := agentDecode(t, responses.RequestDecoder{}, prefix+`}`)
+		agentEncode(t, claude.RequestEncoder{}, base)
+		for _, control := range []string{`"include":["reasoning.encrypted_content"]`, `"store":true`, `"store":false`} {
+			req := agentDecode(t, responses.RequestDecoder{}, prefix+`,`+control+`}`)
+			if !strings.Contains(agentEncode(t, responses.RequestEncoder{}, req), control) {
+				t.Errorf("lost %s without tools", control)
+			}
+			if _, err := (claude.RequestEncoder{}).EncodeRequest(req); err == nil {
+				t.Errorf("silently discarded %s without tools", control)
+			}
+		}
+	})
 	for _, control := range []string{`"include":["reasoning.encrypted_content"]`, `"store":true`, `"store":false`} {
 		body := `{"input":"hello","tools":[{"type":"function","name":"foo","parameters":{"type":"object"}}],` + control + `}`
 		req, err := (responses.RequestDecoder{}).DecodeRequest([]byte(body), "lab", false)

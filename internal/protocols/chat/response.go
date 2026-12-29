@@ -3,9 +3,10 @@ package chat
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
+
 	"github.com/yolorouter/yolorouter/internal/protocols"
 	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
-	"strings"
 )
 
 // ResponseDecoder decodes OpenAI Chat Completions responses into IR.
@@ -143,27 +144,39 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 
 // StreamDecoder decodes OpenAI SSE stream chunks into IR deltas.
 type StreamDecoder struct {
-	buffer        string
-	started       bool
-	done          bool
-	calls         map[int]*streamCall
-	pending       []pendingToolDelta
-	toolErr       error
-	argumentBytes int
+	buffer                   string
+	started, done            bool
+	calls                    map[int]*streamCall
+	pending                  []*toolRun
+	toolErr                  error
+	toolBytes, toolFragments int
+}
+
+// A run contains calls first seen without intervening text or reasoning.
+// Keep parallel fragments in wire order within it. A continuation belongs
+// to its original run even if a later block has already started upstream:
+// Messages cannot reopen a stopped block and Gemini emits whole objects.
+type toolRun struct {
+	pending    []pendingToolDelta
+	following  []protocols.IRStreamDelta
+	incomplete int
+	closed     bool
 }
 
 type streamCall struct {
-	start           protocols.DeltaToolCallStart
-	signature       string
-	args            strings.Builder
-	sentBytes       int
-	emitted         bool
-	streamingHeader bool
+	run                      *toolRun
+	start                    protocols.DeltaToolCallStart
+	signature                string
+	args                     strings.Builder
+	sentBytes                int
+	emitted, streamingHeader bool
+	depth                    int
+	quoted, escaped          bool
+	checked, complete        bool
 }
 
-// Keep starts and fragments in wire order, even across parallel calls. Zero
-// marks a start; each nonempty fragment ends at a byte offset in the call's
-// validation buffer, so waiting for metadata doesn't require a second copy.
+// Zero marks a start. Fragment ends refer to the validation buffer, not
+// another copy of the arguments.
 type pendingToolDelta struct {
 	call *streamCall
 	end  int
@@ -173,54 +186,140 @@ func NewStreamDecoder() *StreamDecoder {
 	return &StreamDecoder{calls: make(map[int]*streamCall)}
 }
 
-// Starts are immutable on the client wire. A split header may be followed by
-// a signature even after its arguments; hold it and any calls behind it in
-// first-seen order. A conventional ID + name + empty arguments header can
-// be released when the object closes; retain split headers until signed
-// or terminal so a trailing signature can still precede the start.
-func (d *StreamDecoder) toolDelta(out []protocols.IRStreamDelta, tc map[string]any) []protocols.IRStreamDelta {
+// Bound aggregate tool state (including metadata) and content stalled
+// behind it. The count also covers tiny fragments and header-only calls.
+func (d *StreamDecoder) reserve(n int) bool {
+	d.toolBytes += n
+	d.toolFragments++
+	if d.toolBytes > 32<<20 || d.toolFragments > 1<<16 {
+		d.toolErr = fmt.Errorf("chat tool stream limit exceeded")
+		return false
+	}
+	return true
+}
+
+func (d *StreamDecoder) visible(out []protocols.IRStreamDelta, delta protocols.IRStreamDelta, size int) []protocols.IRStreamDelta {
 	if d.toolErr != nil || d.done {
 		return out
 	}
-	idx, hasIndex := tc["index"].(float64)
-	fn, _ := tc["function"].(map[string]any)
-	id, _ := tc["id"].(string)
-	name, _ := fn["name"].(string)
-	args, ok := fn["arguments"].(string)
-	sig := agent.Signature(tc)
-	if idx < 0 || float64(int(idx)) != idx || (tc["index"] != nil && !hasIndex) || (!ok && fn["arguments"] != nil) {
+	if len(d.pending) == 0 {
+		return append(out, delta)
+	}
+	run := d.pending[len(d.pending)-1]
+	if !d.reserve(size) {
+		return out
+	}
+	run.following = append(run.following, delta)
+	return d.flushCalls(out, false)
+}
+
+// Detect only the outer closing brace here. In particular a '}' in a
+// string or a nested object is not a reason to rescan the entire prefix.
+// Check the candidate once; terminal validation still catches trailing junk.
+func (c *streamCall) addArgs(fragment string) {
+	c.args.WriteString(fragment)
+	if c.checked {
+		return
+	}
+	for i := 0; i < len(fragment); i++ {
+		b := fragment[i]
+		if c.quoted {
+			if c.escaped {
+				c.escaped = false
+			} else if b == '\\' {
+				c.escaped = true
+			} else if b == '"' {
+				c.quoted = false
+			}
+			continue
+		}
+		switch b {
+		case '"':
+			c.quoted = true
+		case '{':
+			c.depth++
+		case '}':
+			c.depth--
+			if c.depth == 0 {
+				c.checked = true
+				args := c.args.String()
+				c.complete = strings.HasPrefix(strings.TrimSpace(args), "{") && json.Valid([]byte(args))
+				if c.complete {
+					c.run.incomplete--
+				}
+				return
+			}
+		}
+	}
+}
+
+// Decode indices directly into the IR integer type: a float64 round trip
+// could merge distinct calls. An absent arguments field is not a header.
+type chatToolDelta struct {
+	Index    int    `json:"index"`
+	ID       string `json:"id"`
+	Function struct {
+		Name      string  `json:"name"`
+		Arguments *string `json:"arguments"`
+	} `json:"function"`
+	Extra struct {
+		Google struct {
+			Signature string `json:"thought_signature"`
+		} `json:"google"`
+	} `json:"extra_content"`
+}
+
+// A conventional ID + name + empty arguments header is released when
+// the object closes, before finish. Split and inline starts wait for a
+// signature or terminal, so a trailing signature can precede the start.
+func (d *StreamDecoder) toolDelta(out []protocols.IRStreamDelta, tc chatToolDelta) []protocols.IRStreamDelta {
+	if d.toolErr != nil || d.done {
+		return out
+	}
+	i, id, name, sig := tc.Index, tc.ID, tc.Function.Name, tc.Extra.Google.Signature
+	var args string
+	if tc.Function.Arguments != nil {
+		args = *tc.Function.Arguments
+	}
+	if i < 0 {
 		d.toolErr = fmt.Errorf("invalid chat tool delta")
 		return out
 	}
-	i := int(idx)
+	if !d.reserve(len(args) + len(id) + len(name) + len(sig)) {
+		return out
+	}
 	c := d.calls[i]
 	if c == nil {
+		n := len(d.pending)
+		if n == 0 || len(d.pending[n-1].following) > 0 {
+			d.pending = append(d.pending, &toolRun{})
+		}
+		run := d.pending[len(d.pending)-1]
 		c = &streamCall{
+			run:             run,
 			start:           protocols.DeltaToolCallStart{Index: i},
-			streamingHeader: id != "" && name != "" && ok && args == "",
+			streamingHeader: id != "" && name != "" && tc.Function.Arguments != nil && args == "",
 		}
 		d.calls[i] = c
-		d.pending = append(d.pending, pendingToolDelta{call: c})
+		run.incomplete++
+		run.pending = append(run.pending, pendingToolDelta{call: c})
 	}
-	if !mergeToolField(&c.start.ID, id) || !mergeToolField(&c.start.Name, name) ||
-		(c.emitted && sig != "" && c.signature != sig) || !mergeToolField(&c.signature, sig) {
+	// An already emitted unsigned start cannot be retroactively signed.
+	if c.emitted && sig != "" && c.signature == "" {
+		d.toolErr = fmt.Errorf("late signature after unsigned chat tool start at index %d", i)
+		return out
+	}
+	if !mergeToolField(&c.start.ID, id) || !mergeToolField(&c.start.Name, name) || !mergeToolField(&c.signature, sig) {
 		d.toolErr = fmt.Errorf("conflicting chat tool metadata at index %d", i)
 		return out
 	}
-	// Bound aggregate validation state across fragments and parallel calls
-	// to the same budget as a non-stream IR response.
-	d.argumentBytes += len(args)
-	if d.argumentBytes > 32<<20 {
-		d.toolErr = fmt.Errorf("chat tool arguments exceed stream limit")
-		return out
-	}
 	if args != "" {
-		c.args.WriteString(args)
-		if c.emitted && len(d.pending) == 0 {
-			c.sentBytes = c.args.Len()
-			return append(out, protocols.DeltaToolCallArgs{Index: i, Arguments: args})
+		if c.run.closed {
+			d.toolErr = fmt.Errorf("arguments after closed chat tool block at index %d", i)
+			return out
 		}
-		d.pending = append(d.pending, pendingToolDelta{call: c, end: c.args.Len()})
+		c.addArgs(args)
+		c.run.pending = append(c.run.pending, pendingToolDelta{call: c, end: c.args.Len()})
 	}
 	return d.flushCalls(out, false)
 }
@@ -238,36 +337,40 @@ func mergeToolField(field *string, value string) bool {
 
 func (d *StreamDecoder) flushCalls(out []protocols.IRStreamDelta, final bool) []protocols.IRStreamDelta {
 	for len(d.pending) > 0 {
-		next := d.pending[0]
-		c := next.call
-		if next.end != 0 {
-			fragment := c.args.String()[c.sentBytes:next.end]
-			out = append(out, protocols.DeltaToolCallArgs{Index: c.start.Index, Arguments: fragment})
-			c.sentBytes = next.end
-			d.pending = d.pending[1:]
-			continue
+		run := d.pending[0]
+		for len(run.pending) > 0 {
+			next := run.pending[0]
+			c := next.call
+			if next.end != 0 {
+				fragment := c.args.String()[c.sentBytes:next.end]
+				out = append(out, protocols.DeltaToolCallArgs{Index: c.start.Index, Arguments: fragment})
+				c.sentBytes = next.end
+			} else {
+				ready := c.signature != "" || (c.streamingHeader && c.complete)
+				if !final && (!ready || c.start.Name == "" || c.start.ID == "") {
+					return out
+				}
+				if c.start.ID == "" {
+					c.start.ID = "call_" + protocols.RandomString(12)
+				}
+				if c.signature != "" {
+					out = append(out, agent.SignatureDelta{Index: c.start.Index, Signature: c.signature})
+				}
+				out = append(out, c.start)
+				c.emitted = true
+			}
+			run.pending = run.pending[1:]
 		}
-		ready := c.signature != ""
-		if !ready && c.streamingHeader && !final {
-			args := strings.TrimSpace(c.args.String())
-			ready = strings.HasSuffix(args, "}") && json.Valid([]byte(args))
+		run.pending = nil
+		if !final && (run.incomplete != 0 || len(run.following) == 0) {
+			return out
 		}
-		if !final && (!ready || c.start.Name == "" || c.start.ID == "") {
-			break
-		}
-		if c.start.ID == "" {
-			c.start.ID = "call_" + protocols.RandomString(12)
-		}
-		if c.signature != "" {
-			out = append(out, agent.SignatureDelta{Index: c.start.Index, Signature: c.signature})
-		}
-		out = append(out, c.start)
-		c.emitted = true
+		out = append(out, run.following...)
+		run.following = nil
+		run.closed = true
 		d.pending = d.pending[1:]
 	}
-	if len(d.pending) == 0 {
-		d.pending = nil
-	}
+	d.pending = nil
 	return out
 }
 
@@ -279,6 +382,12 @@ func (d *StreamDecoder) complete(out []protocols.IRStreamDelta, reason string) [
 	for _, c := range d.calls {
 		args := strings.TrimSpace(c.args.String())
 		badArgs := c.args.Len() != 0 && (!strings.HasPrefix(args, "{") || !json.Valid([]byte(c.args.String())))
+		// Without an argument fragment Gemini cannot emit a call until
+		// DeltaDone. Do not invent "{}" or let later blocks overtake it.
+		if (c.args.Len() == 0 || badArgs) && len(c.run.following) != 0 {
+			d.toolErr = fmt.Errorf("incomplete chat tool arguments before following block at index %d", c.start.Index)
+			return out
+		}
 		if strings.TrimSpace(c.start.Name) == "" || (badArgs && !protocols.IRStopReasonIsAbnormal(reason)) {
 			d.toolErr = fmt.Errorf("incomplete or malformed chat tool call at index %d", c.start.Index)
 			return out
@@ -337,10 +446,10 @@ func (d *StreamDecoder) parseChunk(raw json.RawMessage) []protocols.IRStreamDelt
 		Model   string `json:"model"`
 		Choices []struct {
 			Delta struct {
-				Content          string           `json:"content"`
-				ReasoningContent string           `json:"reasoning_content"`
-				ToolCalls        []map[string]any `json:"tool_calls,omitempty"`
-				Role             string           `json:"role"`
+				Content          string          `json:"content"`
+				ReasoningContent string          `json:"reasoning_content"`
+				ToolCalls        []chatToolDelta `json:"tool_calls,omitempty"`
+				Role             string          `json:"role"`
 			} `json:"delta"`
 			FinishReason *string `json:"finish_reason"`
 		} `json:"choices"`
@@ -376,7 +485,15 @@ func (d *StreamDecoder) parseChunk(raw json.RawMessage) []protocols.IRStreamDelt
 		} `json:"usage,omitempty"`
 	}
 
+	if len(raw) == 0 {
+		return nil
+	}
 	if json.Unmarshal(raw, &chunk) != nil {
+		// The relay checks Finish for a sticky failure; skipping this chunk
+		// could silently lose a fragment or signature before [DONE].
+		if d.toolErr == nil {
+			d.toolErr = fmt.Errorf("invalid chat stream chunk")
+		}
 		return nil
 	}
 
@@ -392,11 +509,14 @@ func (d *StreamDecoder) parseChunk(raw json.RawMessage) []protocols.IRStreamDelt
 	if len(chunk.Choices) > 0 {
 		choice := chunk.Choices[0]
 
+		if d.done && d.toolErr == nil && (choice.Delta.Content != "" || choice.Delta.ReasoningContent != "" || len(choice.Delta.ToolCalls) > 0) {
+			d.toolErr = fmt.Errorf("chat content after finish reason")
+		}
 		if choice.Delta.ReasoningContent != "" {
-			deltas = append(deltas, protocols.DeltaThinking{Text: choice.Delta.ReasoningContent})
+			deltas = d.visible(deltas, protocols.DeltaThinking{Text: choice.Delta.ReasoningContent}, len(choice.Delta.ReasoningContent))
 		}
 		if choice.Delta.Content != "" {
-			deltas = append(deltas, protocols.DeltaText{Text: choice.Delta.Content})
+			deltas = d.visible(deltas, protocols.DeltaText{Text: choice.Delta.Content}, len(choice.Delta.Content))
 		}
 
 		for _, tc := range choice.Delta.ToolCalls {

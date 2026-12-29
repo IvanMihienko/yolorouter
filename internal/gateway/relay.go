@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +86,9 @@ func captureRejectedBody(c *gin.Context, rc *Exchange) {
 		return
 	}
 	if body := ReadAuditBody(c.Request.Body); body != nil {
+		if signatureMarker(body) {
+			rc.suppressSignedBodies()
+		}
 		rc.bodies.SetRequest(body)
 	}
 }
@@ -101,9 +105,10 @@ var testHookHandleDone func(*Exchange)
 // for decrypting provider keys, an upstream HTTP client, and the in-memory
 // rate limiter.
 type Service struct {
-	store   Store
-	secrets crypto.SecretBox
-	client  *UpstreamClient
+	signatures signatureRegistry
+	store      Store
+	secrets    crypto.SecretBox
+	client     *UpstreamClient
 	// settingsProvider is the read-only window into the cached global custom
 	// system prompt. Nil when no provider is wired in (router passes nil until
 	// the system settings service is registered); Handle nil-checks before
@@ -474,6 +479,15 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	// Stash the caller-facing request body for the
 	// request_log_bodies row, verbatim (v0.1 does not scrub body content).
 	rc.bodies.SetRequest(body)
+	if signatureMarker(body) {
+		rc.suppressSignedBodies()
+	}
+	parts, valid := signedFields(ingress, body, false)
+	if !valid {
+		s.rejectRequest(c, rc, 400, errTypeInvalidRequest, signatureRefusal, failNoRouteSupportsRequest, fact.FaultClient, start)
+		return
+	}
+	rc.signed.parts = parts
 
 	// Every settings-dependent value this request uses, resolved in one
 	// place: per-key overrides short-circuit the global read, and a failed
@@ -503,6 +517,14 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 		s.rejectRequest(c, rc, status, errType, ingressVerdict.RejectDetail(),
 			ingressVerdict.FailReason(), fact.FaultGateway, start)
 		return
+	}
+	if rewritten {
+		after, ok := signedFields(ingress, admitBody, false)
+		if !ok || !slices.Equal(parts, after) {
+			rc.suppressSignedBodies()
+			s.rejectRequest(c, rc, 400, errTypeInvalidRequest, signatureRefusal, failNoRouteSupportsRequest, fact.FaultClient, start)
+			return
+		}
 	}
 	hadAttachments := false
 	if rewritten && rc.isChatEndpoint {
@@ -574,7 +596,7 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	// calls. Settled requests only: a refusal above leaves nil, which the
 	// policy applier reads as "keep the kernel's own view".
 	rc.payloadLog = admitBodyLog(adm.payload, c.GetHeader("Content-Type"))
-	if hadAttachments {
+	if hadAttachments || len(parts) > 0 {
 		rc.payloadLog.policy = LogPolicy{}
 	}
 	// A modality that declared a total budget narrows the request deadline to
@@ -887,6 +909,12 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 	// ClearVerdict and the attempt would wipe exactly those.
 	if rc.noCrossProviderFailover && len(candidates) > 1 {
 		candidates = candidates[:1]
+	}
+	candidates = s.signedCandidates(rc, candidates)
+	if len(candidates) == 0 && len(rc.signed.parts) > 0 {
+		rc.localRefusal = signatureRefusal
+		s.allCandidatesFailed(c, rc, start)
+		return
 	}
 	// The ingress protocol is a property of the request path, not of any
 	// individual candidate — threaded through every candidate/key attempt
@@ -1243,7 +1271,20 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 			skipCandidate(cand, provider, AttemptBadStatus, rc.localRefusal)
 			continue
 		}
-		enabled = s.st().Keys().walkOrder(provider.ID, enabled)
+		if len(rc.signed.parts) > 0 {
+			// Only an already enabled, verified, destination-authorized and
+			// decryptable owner can be used. Never rotate or advance the pool.
+			index := slices.IndexFunc(enabled, func(k ProviderKey) bool { return k.ID == rc.signed.owner.key })
+			if index < 0 {
+				rc.localRefusal = signatureRefusal
+				rc.payloadRefusals++
+				skipCandidate(cand, provider, AttemptBadStatus, rc.localRefusal)
+				continue
+			}
+			enabled = enabled[index : index+1]
+		} else {
+			enabled = s.st().Keys().walkOrder(provider.ID, enabled)
+		}
 		attemptsBefore := rc.attemptsSpent
 		if s.tryKeys(c, rc, adm, enabled, plain, egress, outBody, url, call, start) == outcomeDone {
 			// The response was written by this candidate — a success, or a
@@ -1427,7 +1468,19 @@ func (s *Service) deliverAndSettle(c *gin.Context, rc *Exchange, adm admitted, r
 	// the caller marked the request as streaming.
 	tools, release := s.newDeliveryTools(c, rc, adm.limits, rc.isStream || call.Progressive)
 	defer release()
-	return s.recordAndSettle(c, rc, adm, adm.payload.Deliver(tools, resp), resp.StatusCode, start)
+	var stream *signatureStream
+	if rc.isStream && (signatureProtocol(rc.ingress) || signatureProtocol(rc.signed.protocol)) {
+		stream = &signatureStream{ginClientResponse: tools.Client.(*ginClientResponse)}
+		tools.Client = stream
+	}
+	d := adm.payload.Deliver(tools, resp)
+	complete := d.Complete && d.Verdict == fact.VerdictSettled
+	if !rc.isStream && !call.Progressive && (signatureProtocol(rc.ingress) || signatureProtocol(rc.signed.protocol)) {
+		s.observeSignedReply(rc, rc.signed.protocol, rc.signed.owner, complete)
+	} else if complete && stream != nil && !stream.invalid {
+		s.signatures.observe(rc.signatureNamespace(), rc.signed.owner, stream.parts, stream.parts, time.Now())
+	}
+	return s.recordAndSettle(c, rc, adm, d, resp.StatusCode, start)
 }
 
 // recordAndSettle turns what a delivery reported into the request's record.
@@ -1861,6 +1914,14 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 		req.Header.Set(k, v)
 	}
 
+	owner := rc.signatureOwner(req, egress.Protocol, outBody)
+	if !s.allowSignedDispatch(rc, egress.Protocol, outBody, owner) {
+		rc.suppressSignedBodies()
+		rc.localRefusal = signatureRefusal
+		rc.payloadRefusals++
+		rc.recordCurrentAttempt(0, AttemptBadStatus, signatureRefusal)
+		return attemptNextCandidate, nil
+	}
 	resp, err := s.client.SendUpstreamRequest(req)
 	// The request reached for the wire, and that is what the attempt budget
 	// counts. Every row the table prices for a dispatched upstream —
@@ -1950,6 +2011,7 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 		// Acceptance already refutes a rate limit; how delivery ends
 		// cannot un-refute it.
 		s.st().Keys().clearKey(pk.ID, pk.ConfigVersion, rc.keyDispatchedAt)
+		rc.signed.protocol, rc.signed.owner = egress.Protocol, owner
 		return s.deliverAndSettle(c, rc, adm, resp, call, start), nil
 	}
 
@@ -1996,6 +2058,9 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 	// open beyond that window.
 	errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	rc.bodies.SetUpstreamResponse(errBody)
+	if signatureMarker(errBody) {
+		rc.suppressSignedBodies()
+	}
 
 	// A 429 whose body claims exhausted quota or billing is not the
 	// transient rate limit its status pretends to be: the key keeps failing
@@ -2044,8 +2109,9 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 	// reported: one verdict, however many mouths spoke.
 	repaired, offered := s.rewriteAfterFailure(ctx, rc, egress.Protocol, outBody, up)
 	// A repair bypasses the normal egress pipeline. If it loses or
-	// changes media, discard both the replacement and its retry proposal.
+	// changes media or signed state, discard the replacement and retry proposal.
 	if repaired != nil && (!preservesContract(egress.Protocol, outBody, repaired) ||
+		!s.allowSignedDispatch(rc, egress.Protocol, repaired, owner) ||
 		len(rc.nativeInput) != 0 && !rc.nativeInput.matches(egress.Protocol, repaired)) {
 		repaired = nil
 	} else {

@@ -99,14 +99,15 @@ func SSEDataPayloadStart(line []byte) (start int, ok bool) {
 // Use Scan for immediate lines or ScanJSON for event-validated JSON relays.
 // Both the physical lines and the accumulated event are bounded.
 type SSEScanner struct {
-	lines             *bufio.Scanner
-	onLine            func([]byte) // upstream capture, before joining data fields
-	protocol          ProtocolID
-	limit, size       int
-	line, pending     []byte
-	first, fields     []byte // reusable scratch for the current event
-	terminal, stopped bool
-	err               error
+	lines         *bufio.Scanner
+	onLine        func([]byte) // upstream capture, before joining data fields
+	protocol      ProtocolID
+	limit, size   int
+	line, pending []byte
+	first, fields []byte // reusable scratch for the current event
+	terminal      sseTerminal
+	stopped       bool
+	err           error
 }
 
 func NewSSEScanner(r io.Reader, protocol ProtocolID, limit int) *SSEScanner {
@@ -178,7 +179,7 @@ func (s *SSEScanner) scan(strict bool) bool {
 	// Never read past a complete terminal, even if the transport has already
 	// buffered another event or returned an error alongside these bytes.
 	if len(s.line) == 1 {
-		s.stopped = s.terminal
+		s.stopped = s.terminal != sseOpen
 	} else if start, ok := SSEDataPayloadStart(s.line); ok {
 		data := bytes.TrimSpace(s.line[start:])
 		if strict && (s.protocol == ProtocolOpenAI || s.protocol == ProtocolGemini) && streamErrorEnvelope(data) {
@@ -186,7 +187,7 @@ func (s *SSEScanner) scan(strict bool) bool {
 			s.err = errors.New("upstream sent a stream error event")
 			return false
 		}
-		s.terminal = isSSETerminal(s.protocol, data)
+		s.terminal = classifySSETerminal(s.protocol, data)
 	}
 	return true
 }
@@ -275,29 +276,56 @@ func (s *SSEScanner) joinData(start int, strict bool) []byte {
 	return nil
 }
 
-// A wire terminal is not an IR DeltaDone: Chat finish_reason can precede
-// usage, Claude message_delta precedes message_stop, and Gemini may report
-// usage after finishReason. The untyped relay accepts any supported terminal.
-func isSSETerminal(protocol ProtocolID, data []byte) bool {
-	if string(data) == "[DONE]" {
-		return protocol == "" || protocol == ProtocolOpenAI || protocol == ProtocolGemini
+type sseTerminal uint8
+
+const (
+	sseOpen sseTerminal = iota
+	sseSuccess
+	sseFailure
+)
+
+// Complete requires both semantic completion and the protocol's wire terminal.
+// A Chat finish_reason or Claude message_delta can precede usage or an error.
+// Gemini has no required sentinel; the generic relay also trusts its decoder.
+func (s *SSEScanner) Complete(sawDone bool) bool {
+	if !sawDone || s.terminal == sseFailure {
+		return false
+	}
+	switch s.protocol {
+	case ProtocolOpenAI, ProtocolClaude, ProtocolResponses:
+		return s.terminal == sseSuccess
+	default:
+		return true
+	}
+}
+
+func classifySSETerminal(protocol ProtocolID, data []byte) sseTerminal {
+	if string(data) == "[DONE]" && (protocol == "" || protocol == ProtocolOpenAI || protocol == ProtocolGemini) {
+		return sseSuccess
 	}
 	if protocol == ProtocolOpenAI || protocol == ProtocolGemini {
-		return false
+		return sseOpen
 	}
 	var event struct {
 		Type string `json:"type"`
 	}
 	if json.Unmarshal(data, &event) != nil {
-		return false
+		return sseOpen
 	}
 	switch event.Type {
 	case "message_stop":
-		return protocol == "" || protocol == ProtocolClaude
+		if protocol == "" || protocol == ProtocolClaude {
+			return sseSuccess
+		}
 	case "response.completed", "response.done", "response.incomplete", "response.failed":
-		return protocol == "" || protocol == ProtocolResponses
+		if protocol == "" || protocol == ProtocolResponses {
+			if event.Type == "response.failed" {
+				return sseFailure
+			}
+			return sseSuccess
+		}
 	case "error":
-		return true
+		return sseFailure
 	}
-	return false
+	return sseOpen
 }

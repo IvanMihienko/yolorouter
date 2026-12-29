@@ -24,3 +24,22 @@ Additional controls are not counted as bugs. `TestRefreshSkipIncompatibleMapping
 - `6b758cc`: the synthetic two-provider control sent unbound Responses and Gemini state twice per case. `TestRefreshUnboundState` now requires zero dispatches. `TestRefreshLocalConversion` checks a local 400 instead of a false 502; `TestRefreshSkipIncompatibleMapping` checks persisted dispatches separately from skip details. `TestRefreshMessagesVersion` now includes forced sampling defaults. `TestRefreshVideoIntegrity` checks combined decoded sizes. `TestRefreshRepairContract` prevents a repair from injecting state or changing media or storage controls.
 - `6b758cc`: ambiguous transport failures and unusable successful media responses could cause a second create. The two-candidate tests in `modality_create_test.go` verify one submission in these cases, with explicit HTTP error controls. This protects one gateway request, not a new submission by the caller.
 - `7a08289` and `9ee200e`: definitive wire terminals no longer depend on EOF or usage; multiline JSON also reaches translated clients. `TestAgentRefreshMessagesStart` verifies start ordering when the first event is text, thinking or a tool. The stricter public grid checks streamed deltas against final output, including the four reference failures listed in [verification](verification.md).
+
+## R04 follow-up against `97f0eea`
+
+Run `go test -count=1 ./internal/gateway -run '^TestRefreshR04'` with [the receiver tests](../../internal/gateway/refresh_revisions_test.go). On `97f0eea` plus these tests, each affected translation dispatched once and returned a plausible 200. The mock recorded the first divergence on the wire:
+
+| Request | Before | Guard and expected result |
+|---|---|---|
+| Chat `provider.require_parameters: true` with either token ceiling | The re-encoded request had the limit but no routing object. | Keep the provider object on Chat; refuse the three other dialects. |
+| Responses `storage_routing.routing_key` without `store` | The key disappeared. The SDK-shaped `store: false` case alone already refused translation and hid the bug. | Require native Responses independently of `store`. |
+| Messages `speed: standard` | Translation omitted the selected speed. | Native only; preserve the older temperature form separately. |
+| Gemini `ANY` with two allowed names and another excluded declaration | Snake-case config keys at the outer, middle or inner level lost the list. The receiver saw all declarations with no restriction or unrestricted required choice. | Preserve the original native configuration or refuse translation. |
+
+After the guards, each incompatible route returns 400 without a POST. `TestRefreshR04Repair` also reproduced a second POST after a replacement dropped, changed or introduced either routing object. Only the unchanged-control repair now retries. Native unknown-event delivery and compatible ceiling translation are retained controls, not additional fixes. These results concern synthetic wire traffic, not backend enforcement.
+
+## Integration review after `97f0eea`
+
+- R01: a deferred Chat tool could appear after following text. Buffer subsequent visible deltas in order and retain exact argument fragments. Late metadata cannot silently replace previously emitted fields. See `internal/protocols/stream_block_order_test.go`.
+- R05: signed replay could follow normal candidate or account rotation. `TestRefreshR05SignatureSameOwner` verifies the issuing route; `TestRefreshR05SignatureUnknown`, `TestRefreshR05SignatureFailover`, `TestRefreshR05SignatureTwoAccounts` and `TestRefreshR05SignatureOtherCaller` require zero unauthorized sends. The registry is local to a gateway instance, not a durable ownership service.
+- R08: EOF after a stop reason and usage could trigger a synthesized success. A translated Responses error could commit a raw event and trigger another error. Malformed data could also leave an unrelated event name on a recovery frame. See `internal/gateway/r08_text_stream_test.go` for affirmative and negative controls.

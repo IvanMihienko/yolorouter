@@ -52,6 +52,8 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 		ToolChoice        json.RawMessage `json:"tool_choice,omitempty"`
 		Parallel          *bool           `json:"parallel_tool_calls"`
 		Store             json.RawMessage `json:"store"`
+		Provider          json.RawMessage `json:"provider"`
+		StorageRouting    json.RawMessage `json:"storage_routing"`
 		ResponseFormat    json.RawMessage `json:"response_format,omitempty"`
 		StreamOptions     *struct {
 			IncludeUsage bool `json:"include_usage"`
@@ -161,6 +163,9 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 		irReq.Vendor["chat.store"] = req.Store
 	}
 
+	// Intermediary routing is an opaque instruction, not a generation
+	// parameter. Bind once so an unknown format cannot replace it.
+	native := req.Provider != nil || req.StorageRouting != nil
 	// Response format
 	if req.Parallel != nil {
 		irReq.Vendor.Set("parallel_tool_calls", *req.Parallel)
@@ -172,13 +177,16 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 			JSONSchema struct{ Description *string } `json:"json_schema"`
 		}
 		if json.Unmarshal(req.ResponseFormat, &format) != nil || irReq.ResponseFormat == nil && format.Type != "text" {
-			agent.Bind(irReq, "response_format")
+			native = true
 		}
 		if format.JSONSchema.Description != nil {
 			irReq.Vendor.Set("agent.description", *format.JSONSchema.Description)
 		}
 	}
 
+	if native {
+		agent.Bind(irReq, "provider", "storage_routing", "response_format")
+	}
 	return irReq, nil
 }
 

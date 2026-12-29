@@ -15,7 +15,20 @@ type RequestDecoder struct{}
 func (RequestDecoder) Protocol() protocols.ProtocolID { return protocols.ProtocolGemini }
 
 func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream bool) (*protocols.IRRequest, error) {
-	var req geminiChatRequest
+	// Shadow just the config so snake_case aliases cannot silently turn a
+	// restricted choice into unrestricted ANY or the default AUTO. Retain
+	// those configs verbatim instead of merging alternative spellings.
+	var req struct {
+		geminiChatRequest
+		SnakeConfig json.RawMessage `json:"tool_config"`
+		ToolConfig  *struct {
+			SnakeCalling          json.RawMessage `json:"function_calling_config,omitempty"`
+			FunctionCallingConfig *struct {
+				geminiFunctionCallingConfig
+				SnakeNames json.RawMessage `json:"allowed_function_names,omitempty"`
+			} `json:"functionCallingConfig,omitempty"`
+		} `json:"toolConfig"`
+	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, fmt.Errorf("parse gemini request: %w", err)
 	}
@@ -65,8 +78,14 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 		}
 	}
 	irReq.Messages = messages
+	snake := req.SnakeConfig != nil
+	if tc := req.ToolConfig; tc != nil {
+		snake = snake || tc.SnakeCalling != nil || tc.FunctionCallingConfig != nil && tc.FunctionCallingConfig.SnakeNames != nil
+	}
 	if bound {
-		agent.Bind(irReq, "cachedContent", "tools", "toolConfig", "contents")
+		agent.Bind(irReq, "cachedContent", "tools", "toolConfig", "tool_config", "contents")
+	} else if snake {
+		agent.Bind(irReq, "tools", "toolConfig", "tool_config")
 	}
 
 	// Tools
@@ -75,7 +94,7 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 	}
 
 	// Tool config
-	if req.ToolConfig != nil && req.ToolConfig.FunctionCallingConfig != nil {
+	if !snake && req.ToolConfig != nil && req.ToolConfig.FunctionCallingConfig != nil {
 		cfg := req.ToolConfig.FunctionCallingConfig
 		// Required alone would allow every declaration, including excluded
 		// functions. Only ANY with a single name has a named IR equivalent.

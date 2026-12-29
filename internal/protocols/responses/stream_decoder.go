@@ -116,8 +116,23 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 
 	var evt responsesStreamEventWire
 	if err := json.Unmarshal([]byte(raw), &evt); err != nil {
-		// single-frame parse failure: return an Unknown delta and let the caller decide whether
-		return []protocols.IRStreamDelta{protocols.DeltaUnknown{Raw: json.RawMessage(raw)}}, nil
+		// A vendor-specific field shape (e.g. a numeric error code) must not
+		// turn an explicit failure into a pass-through DeltaUnknown. Decode
+		// only the discriminator and accounting in that case.
+		var failure struct {
+			Type     string          `json:"type"`
+			Response json.RawMessage `json:"response"`
+		}
+		if json.Unmarshal([]byte(raw), &failure) != nil || (failure.Type != "error" && failure.Type != "response.failed") {
+			return []protocols.IRStreamDelta{protocols.DeltaUnknown{Raw: json.RawMessage(raw)}}, nil
+		}
+		evt = responsesStreamEventWire{Type: failure.Type}
+		var accounting struct {
+			Usage *responsesUsage `json:"usage"`
+		}
+		if json.Unmarshal(failure.Response, &accounting) == nil {
+			evt.Response = &responsesRespMin{Usage: accounting.Usage}
+		}
 	}
 
 	var out []protocols.IRStreamDelta
@@ -221,9 +236,10 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		out = d.appendUsageDelta(out, evt.Response)
 		out = d.appendTerminal(out, evt.Response)
 	case "error":
-		// top-level error event: also treated as a failure, no Done emitted
+		// Never forward the vendor payload as DeltaUnknown. Native passthrough
+		// already carries it; translation leaves framing to the gateway.
+		out = d.appendUsageDelta(out, evt.Response)
 		d.failStreamWith(errResponsesStreamErrorEvent)
-		out = append(out, protocols.DeltaUnknown{Raw: json.RawMessage(raw)})
 	}
 
 	return out, nil

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -183,6 +184,7 @@ type streamPump struct {
 	// rather than dropped so the framing survives, but they are not sent yet:
 	// sending them would commit the response, and the window in which another
 	// candidate can still be tried stays open until real data arrives.
+	// After commit it holds only pending event directives until validation.
 	preamble []byte
 	// committed is this loop's own record of whether IT opened the response,
 	// deliberately not the response object's answer to whether anything did.
@@ -223,6 +225,10 @@ func (s *streamPump) open() error {
 		return fmt.Errorf("commit stream to client: %w", cerr)
 	}
 	s.committed = true
+	return s.releasePreamble()
+}
+
+func (s *streamPump) releasePreamble() error {
 	if len(s.preamble) > 0 {
 		if _, err := s.tools.Client.Write(s.preamble); err != nil {
 			return fmt.Errorf("%w: passthrough write preamble to client: %w", protocols.ErrClientWrite, err)
@@ -247,6 +253,17 @@ func (s *streamPump) buffer(line []byte) {
 func (s *streamPump) admit(line []byte) (forward bool, err error) {
 	switch {
 	case s.committed:
+		// An event name forwarded before validation could label the gateway's
+		// recovery error as provider output. Hold it and subsequent directives
+		// in order until validated data or an empty event closes the group.
+		// The scanner bounds each group, including its directives.
+		if len(line) == 1 || isDataLine(line) {
+			return true, s.releasePreamble()
+		}
+		if len(s.preamble) > 0 || bytes.HasPrefix(line, []byte("event:")) {
+			s.preamble = append(s.preamble, line...)
+			return false, nil
+		}
 		return true, nil
 	case isDataLine(line):
 		if err := s.open(); err != nil {
@@ -351,9 +368,10 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 	claudeModelRewritten := false
 
 	scanner := protocols.NewSSEScanner(resp.Body, p.cand.EgressProtocol, maxStreamLineBytes)
+	complete := false
 	for scanner.ScanJSON() {
 		if pump.callerGone() {
-			return clientDisconnectOutcome(currentUsage(), sig.SawDone)
+			return clientDisconnectOutcome(currentUsage(), complete)
 		}
 		line := scanner.Bytes()
 		// Rewritten before both the decode and the write, so the caller, the
@@ -376,17 +394,20 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 		if ferr := pump.flush(); ferr != nil {
 			return currentUsage(), ferr
 		}
+		// Only a terminal already forwarded can excuse a caller disconnect.
+		complete = scanner.Complete(sig.SawDone)
 	}
-	if scanner.Err() == nil {
-		// At EOF or a wire terminal, drain deferred usage and the Claude
-		// message_stop fallback. An explicit error overrides earlier stop reasons.
-		deltas, finishErr := decoder.Finish()
-		accumulate(deltas)
-		if finishErr != nil && pump.committed {
-			return currentUsage(), errNativeStreamFailure
+	// Drain deferred usage even if the last data line came with a read error.
+	// Never append a synthetic error to a provider failure already on the wire.
+	deltas, finishErr := decoder.Finish()
+	accumulate(deltas)
+	if finishErr != nil && pump.committed {
+		if tools.Client.CallerGone() || errors.Is(scanner.Err(), context.Canceled) {
+			return currentUsage(), errClientDisconnected
 		}
+		return currentUsage(), errNativeStreamFailure
 	}
-	return currentUsage(), pump.end(scanner.Err(), sig.SawDone, sig.SawDone)
+	return currentUsage(), pump.end(scanner.Err(), scanner.Complete(sig.SawDone), sig.SawDone)
 }
 
 // end says what the end of the upstream body amounted to.
@@ -402,9 +423,8 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 // differently. An OpenAI stream reports usage in a frame of its own, so that
 // frame arriving is a fact about the completion separate from the terminator —
 // which is what lets a stream missing only the terminator be told apart from
-// one that was cut short. The other protocols carry usage inside their terminal
-// event, so for them the two questions have one answer and demanding a separate
-// signal would file whole streams as broken.
+// one that was cut short. Claude can likewise send a stop reason and usage
+// before message_stop. Gemini needs no separate sentinel.
 func (s *streamPump) end(scanErr error, sawTerminator, sawCompletion bool) error {
 	// Whole means both: the end was announced AND everything the protocol puts
 	// at the end arrived.

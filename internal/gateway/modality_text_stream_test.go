@@ -378,9 +378,10 @@ func TestTheModalityStreamsWhatItPromises(t *testing.T) {
 				"event: content_block_delta\n" +
 				`data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}` + "\n\n" +
 				"event: message_delta\n" +
-				`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}`,
+				`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}` + "\n" +
+				"\nevent: message_stop\n" + `data: {"type":"message_stop"}`,
 			want: streamWant{
-				clientBody:    claudeForwarded,
+				clientBody:    claudeForwarded + "\nevent: message_stop\n" + `data: {"type":"message_stop"}` + "\n",
 				captureExists: true, firstByteSent: true, promptSeen: 7, completion: 3,
 				clientStatus: 200, verdict: fact.VerdictSettled, committed: true, complete: true,
 			},

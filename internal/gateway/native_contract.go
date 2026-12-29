@@ -17,7 +17,10 @@ func requiresNativeContract(proto protocols.ProtocolID, body []byte) bool {
 		return false
 	}
 	var req struct {
-		Messages []struct {
+		StorageRouting json.RawMessage `json:"storage_routing"`
+		Provider       json.RawMessage `json:"provider"`
+		Speed          json.RawMessage `json:"speed"`
+		Messages       []struct {
 			Content json.RawMessage `json:"content"`
 		} `json:"messages"`
 		Tools []struct {
@@ -25,6 +28,11 @@ func requiresNativeContract(proto protocols.ProtocolID, body []byte) bool {
 		} `json:"tools"`
 	}
 	if json.Unmarshal(body, &req) != nil {
+		return true
+	}
+	// No equivalent in the other wire contracts. Presence matters even
+	// without a separate store flag or a hosted tool.
+	if req.Provider != nil || req.StorageRouting != nil || proto == protocols.ProtocolClaude && req.Speed != nil {
 		return true
 	}
 	for _, tool := range req.Tools {
@@ -192,7 +200,9 @@ func preservesContract(proto protocols.ProtocolID, before, after []byte) bool {
 		}
 		return true
 	}
-	if !same(a, b, "store", "include", "tools", "tool_choice", "parallel_tool_calls", "response_format", "toolConfig", "tool_config", "functions", "function_call") {
+	if !same(a, b, "provider", "storage_routing", "speed", "store", "include",
+		"tools", "tool_choice", "parallel_tool_calls", "response_format",
+		"toolConfig", "tool_config", "functions", "function_call") {
 		return false
 	}
 	for _, key := range []string{"text", "output_config", "generationConfig", "generation_config"} {

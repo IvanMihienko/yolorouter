@@ -19,16 +19,8 @@ import (
 // buffer without limit.
 const maxStreamBufSize = 2 * 1024 * 1024
 
-// errStreamTruncated is returned by IRStreamRelay / IRStreamRelayJSONLines
-// when the upstream stream ends (clean EOF, no transport error) without ever
-// emitting a DeltaDone (sig.SawDone stays false) — e.g. an empty 200
-// response or an upstream that closes mid-completion. Without this check the
-// relay would emit the client's success terminator (EncodeDone) and call
-// onFinish for a response the caller never actually finished receiving,
-// wrongly recording success and billing. Every decoder's Finish() emits a
-// DeltaDone fallback for a genuinely complete stream (claude
-// response.go:314, gemini:383, responses:159), so this only fires for a
-// truly incomplete stream.
+// errStreamTruncated marks clean EOF without semantic completion or a
+// required wire terminal. Neither EncodeDone nor onFinish is safe then.
 var errStreamTruncated = errors.New("upstream stream ended before completion")
 
 // ErrClientWrite is the sentinel wrapped around every downstream (client-side)
@@ -456,97 +448,85 @@ func IRStreamRelayFor(
 	// the only thing that touches the writer before the first event goes out.
 	emit := newSSEEmitter(w, buf, onFirstChunk)
 
+	// Chat encodes DeltaDone as a visible finish_reason immediately. Keep
+	// a provisional stop private until the wire confirms it, but continue
+	// processing content and accounting (including late usage) as usual.
+	var pendingStop *DeltaDone
+	forward := func(deltas []IRStreamDelta) error {
+		sig.Accumulate(deltas)
+		if protocol == ProtocolOpenAI || protocol == ProtocolClaude {
+			kept := deltas[:0]
+			for _, delta := range deltas {
+				if stop, ok := delta.(DeltaDone); ok {
+					pendingStop = &stop
+					continue
+				}
+				kept = append(kept, delta)
+			}
+			deltas = kept
+		}
+		return emit(encoder.EncodeDeltas(deltas))
+	}
 	for scanner.ScanJSON() {
 		deltas, err := decoder.DecodeChunk(string(scanner.Bytes()))
 		if err != nil {
 			continue
 		}
-
-		sig.Accumulate(deltas)
-		if werr := emit(encoder.EncodeDeltas(deltas)); werr != nil {
+		if werr := forward(deltas); werr != nil {
 			u := encoder.Usage()
 			return &u, fmt.Errorf("stream write failed: %w", werr)
 		}
 	}
 
-	// The decoder buffer must be flushed before checking scanner.Err: if the
-	// upstream's last line ([DONE] / finish_reason) lacks a trailing blank
-	// line (the OpenAI chat decoder only emits deltas from its buffer on
-	// \n\n), sig.SawDone is still false at this point in the main loop. If
-	// the scanner then errors with a ctx-canceled error and we return
-	// immediately, a terminal frame that fully arrived would be
-	// misclassified as a failed stream. Finish flushes the remaining buffer;
-	// on the normal path, receiving DeltaDone sets sig.SawDone=true, which
-	// lets a subsequent read error be recognized as "client closed after
-	// receiving everything".
+	// Flush buffered data before judging read errors. A final data line can
+	// carry usage or a terminal even without a trailing blank line.
 	deltas, finishErr := decoder.Finish()
-	sig.Accumulate(deltas)
 	if len(deltas) > 0 {
-		if werr := emit(encoder.EncodeDeltas(deltas)); werr != nil {
+		if werr := forward(deltas); werr != nil {
 			u := encoder.Usage()
 			return &u, fmt.Errorf("stream write failed: %w", werr)
 		}
 	}
-
-	var scanErr error
-	if err := scanner.Err(); err != nil {
-		// Tightened exemption: settle as success only when sawDone
-		// (DeltaDone was emitted) AND usage has been fully collected AND the
-		// error belongs to the benign-trailing family. Under the OpenAI
-		// include_usage protocol, finish_reason and the final usage chunk
-		// arrive as **two separate SSE frames** — if the client disconnects
-		// after finish_reason but before usage, relying on sawDone alone
-		// would let a request with encoder.Usage() still zero be swallowed
-		// and settled as success, undercharging the user and leaving
-		// provider_cost missing. Only once usage is fully collected can we
-		// be sure the billing fields have actually all arrived.
-		u := encoder.Usage()
-		//nolint:staticcheck // QF1001: kept as a positive "all three exemption
-		// conditions hold" grouping to match the doc comment above; a De
-		// Morgan'd form would obscure the exemption logic being described.
-		if !(sig.SawDone && hasMeaningfulUsage(u) && IsBenignPostDoneReadErr(err)) {
-			scanErr = fmt.Errorf("upstream stream read error: %w", err)
-			return &u, scanErr
-		}
-	}
-
-	// finishErr != nil means the upstream stream reported an explicit
-	// failure inline (e.g. a response.failed / error event). In that case we
-	// must **not** call EncodeDone() — that would write the client
-	// protocol's "successful termination frame" (Claude message_stop / Chat
-	// finish_reason=stop / Gemini STOP), and the client would treat a failed
-	// request as a complete response. Leaving out the termination frame lets
-	// the client SDK treat the stream as truncated, consistent with the
-	// server settling this as a 502.
-	//
-	// sig.SawDone is required too: a clean EOF before any DeltaDone (an
-	// empty 200 response, or an upstream that closes mid-completion without
-	// an inline error) must not be synthesized into a success terminator
-	// either — see errStreamTruncated's doc comment.
-	terminalErr := finishErr
-	if finishErr == nil && sig.SawDone {
-		done := encoder.EncodeDone()
-		// Leave the error to the gateway: before commit it can fail over;
-		// after commit it sends one native error, not a second terminal.
-		if malformedToolTerminal(done) {
-			u := encoder.Usage()
-			return &u, errors.New("malformed upstream function call")
-		}
-		if werr := emit(done); werr != nil {
-			u := encoder.Usage()
-			return &u, fmt.Errorf("stream write failed: %w", werr)
-		}
-		// Only notify the collection point when the stream ended normally
-		// (no finishErr); a failed stream leaves finish_reason unset.
-		if onFinish != nil {
-			onFinish(sig.Raw, sig.SawToolCall, sig.Produced)
-		}
-	} else if finishErr == nil {
-		terminalErr = errStreamTruncated
-	}
-
 	usage := encoder.Usage()
-	return &usage, terminalErr
+	complete := scanner.Complete(sig.SawDone)
+	if err := scanner.Err(); err != nil {
+		// Neither a stop reason nor usage alone excuses a transport failure.
+		if !complete || !hasMeaningfulUsage(usage) || !IsBenignPostDoneReadErr(err) {
+			return &usage, fmt.Errorf("upstream stream read error: %w", err)
+		}
+	}
+	if scanner.terminal == sseFailure && protocol == ProtocolClaude {
+		// Claude's decoder error includes the vendor message; do not put
+		// that text in the gateway's translated failure or audit reason.
+		return &usage, errors.New("upstream claude error event")
+	}
+	if finishErr != nil {
+		return &usage, finishErr
+	}
+	if !complete {
+		return &usage, errStreamTruncated
+	}
+
+	var events []SSEEvent
+	if pendingStop != nil {
+		events = encoder.EncodeDeltas([]IRStreamDelta{*pendingStop})
+	}
+	done := encoder.EncodeDone()
+	// Leave the error to the gateway: before commit it can fail over;
+	// after commit it sends one native error, not a second terminal.
+	if malformedToolTerminal(done) {
+		return &usage, errors.New("malformed upstream function call")
+	}
+	if len(events) != 0 {
+		done = append(events, done...)
+	}
+	if werr := emit(done); werr != nil {
+		return &usage, fmt.Errorf("stream write failed: %w", werr)
+	}
+	if onFinish != nil {
+		onFinish(sig.Raw, sig.SawToolCall, sig.Produced)
+	}
+	return &usage, nil
 }
 
 // IRNonStreamRelay proxies a non-streaming response through IR: decode -> encode.

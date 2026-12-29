@@ -28,8 +28,26 @@ A mapping does not identify the owner of a remote resource. Without a registry b
 
 Explicit Responses `include` and `store` controls remain native-only. They are not discarded to make a conversion succeed. Local candidate refusals remain in attempt detail, but only actual dispatches count towards the persisted attempt total. With Messages `2026-10-21` the gateway does not inject a sampling temperature, even under a forced default.
 
+## Wire revisions and unknown fields
+
+Use a dedicated mapping whose backend has been checked for the requested extension. **Native means the router can carry the wire shape, not that the selected provider honors it.** A Chat endpoint does not identify OpenRouter. An alias with unrelated native fallbacks is not a safe way to require a specific intermediary or storage policy: these guards do not authenticate the destination or discover extension support.
+
+- On Chat the intermediary instruction is `{"provider":{"require_parameters":true}}`, not a top-level `require_parameters` or a literal `extra_body` wrapper. The entire provider object stays native. On Responses, `{"storage_routing":{"routing_key":"lab-only"}}` stays native independently of `store`. Messages `speed` also has no portable equivalent. The gateway disallows rewrites or failure repairs that add, remove or change these controls.
+- Chat → Responses sets `store: false` for omitted or false Chat storage. A Responses function without an explicit strictness decision is not silently converted to a non-strict Chat tool. Gemini `ANY` plus multiple allowed names must not widen to “any declared function.” Snake-case tool configuration, including mixed spellings of `tool_config`, `function_calling_config` or `allowed_function_names`, is conservatively native-only.
+- Native passthrough keeps opaque fields and well-framed unknown JSON events in the tested Messages flow. Normal model masking, declared policies, error handling and terminal rules still apply. Translation rebuilds the request from recognized fields; arbitrary unknown fields or events have no general forwarding or rejection guarantee. Do not rely on an unrecognized key for mandatory behavior. Add an explicit mapping or native-only guard with a receiver test first. Schema property names and function arguments are not envelope controls.
+
+See [receiver evidence](verification.md#receiver-evidence-and-boundaries) for exact cases. Responses storage routing and Messages speed are guarded at gateway selection; do not assume a standalone codec round trip enforces gateway policy.
+
 ## Turn and stream boundaries
 
 A Claude `tool_result` with `status: running` leaves a call pending; a translated ordinary result would close it. Use Messages passthrough instead. For Chat passthrough, a usage report followed by a framed `[DONE]` is sufficient even with an open connection. A finish reason alone is not the sentinel. JSON spread over consecutive SSE data fields is reassembled before alias rewriting. This does not change the separate Probe streaming or numeric fingerprint protocols.
 
 See [native input policy](../native-input/routing.md) for URL fallback and MIME restrictions. No database migration is needed for these settings. To roll back, remove new mapping options and revert the implementation commits together with their associated expectations. Existing uploads and profiles are not migrated.
+
+## Signed continuations and stream completion
+
+A matching dialect is insufficient to identify an upstream account. A process-local registry associates digests of observed signed parts with the caller, alias, actual model, route, destination version and credential identity. It retains at most 4,096 entries for ten minutes, with a limit of 128 signed parts. This is a routing check, not signature verification. The gateway does not mint signatures. Unknown, ambiguous, expired or changed bindings fail closed. Restarting or switching instances may require a fresh conversation. Retries may not move a signed continuation to another account. Signed bodies are excluded from persistence.
+
+Complete native Gemini stream parts can establish provenance. Do not assume fragmented Chat or Messages signatures, or signatures translated during streaming, can establish a new binding. A signature received after an unsigned tool has already been emitted cannot amend that tool; the stream fails rather than claiming a signed success.
+
+The explicit Chat and Messages relays require `[DONE]` and `message_stop` respectively. Usage or a stop reason alone cannot complete the wire. A translated Responses error does not forward a raw vendor event: before commitment the gateway can reject the attempt, and after commitment it reports one caller-protocol error. Invalid native event data must not lend its event name to a recovery frame.
