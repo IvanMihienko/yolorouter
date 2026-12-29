@@ -125,6 +125,7 @@ const INPUT_MODALITY_LABEL_KEYS: Record<string, string> = {
   image: 'models.inputModalityImage',
   audio: 'models.inputModalityAudio',
   video: 'models.inputModalityVideo',
+  file: 'models.inputModalityFile',
 }
 
 function inputModalityLabel(id: string): string {

@@ -191,6 +191,7 @@ const inputModalityOptions = computed<SelectOption[]>(() => [
   { label: t('models.inputModalityImage'), value: 'image' },
   { label: t('models.inputModalityAudio'), value: 'audio' },
   { label: t('models.inputModalityVideo'), value: 'video' },
+  { label: t('models.inputModalityFile'), value: 'file' },
 ])
 
 const schedulingModeOptions = useSchedulingModeOptions()
