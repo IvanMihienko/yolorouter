@@ -63,23 +63,31 @@ func rejectInvalidKey(c *gin.Context, proto protocols.ProtocolID, apiKey *APIKey
 // field so one vocabulary serves discovery and configuration. The list is
 // canonical: a model that never declared its modalities reports ["text"].
 func openAIModelObject(m Model) gin.H {
-	return gin.H{
+	obj := gin.H{
 		"id":                m.Name,
 		"object":            "model",
 		"created":           m.CreatedAt.Unix(),
 		"owned_by":          ownedByTag,
 		"output_modalities": m.OutputModalityList(),
 	}
+	if declared := m.InputModalityList(); len(declared) > 0 {
+		obj["input_modalities"] = declared
+	}
+	return obj
 }
 
 func anthropicModelObject(m Model) gin.H {
-	return gin.H{
+	obj := gin.H{
 		"type":              "model",
 		"id":                m.Name,
 		"display_name":      m.Name,
 		"created_at":        m.CreatedAt.UTC().Format(time.RFC3339),
 		"output_modalities": m.OutputModalityList(),
 	}
+	if declared := m.InputModalityList(); len(declared) > 0 {
+		obj["input_modalities"] = declared
+	}
+	return obj
 }
 
 // writeModelList writes the protocol-appropriate listing envelope for the

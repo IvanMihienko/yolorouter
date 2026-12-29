@@ -175,3 +175,13 @@ func TestNativeInputRetryAndRefusal(t *testing.T) {
 		})
 	}
 }
+func TestNativeInputDiscovery(t *testing.T) {
+	m := Model{InputModalities: `["text","audio","video","file"]`}
+	want := []string{"text", "audio", "video", "file"}
+	if !equalStringSlice(openAIModelObject(m)["input_modalities"], want) || !equalStringSlice(anthropicModelObject(m)["input_modalities"], want) {
+		t.Fatal("missing input declarations")
+	}
+	if _, exists := openAIModelObject(Model{})["input_modalities"]; exists {
+		t.Fatal("advertised unknown input")
+	}
+}

@@ -868,3 +868,13 @@ func MarshalImagePricingTiers(t *ImagePricingTiers) (string, error) {
 	}
 	return string(b), nil
 }
+
+// InputModalityList returns only explicit model declarations. An unknown
+// capability must not become a claim about a specific provider.
+func (m Model) InputModalityList() []string {
+	var ids []string
+	if m.InputModalities == "" || json.Unmarshal([]byte(m.InputModalities), &ids) != nil {
+		return nil
+	}
+	return ids
+}

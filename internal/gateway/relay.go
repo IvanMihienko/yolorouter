@@ -636,7 +636,7 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	// reasoning configuration must be stripped. Nil rides through as
 	// undeclared and the clear stands down.
 	rc.declaredReasoning = m.SupportsReasoning
-	_ = json.Unmarshal([]byte(m.InputModalities), &rc.declaredInputs)
+	rc.declaredInputs = m.InputModalityList()
 
 	// The model must declare the output modality this endpoint serves. The
 	// vocabulary is the modality's own id, so the gate stays generic: a new
