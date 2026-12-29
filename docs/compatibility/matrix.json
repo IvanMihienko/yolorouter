@@ -785,7 +785,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -812,15 +812,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-chat-stream",
@@ -830,7 +830,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -857,15 +857,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-responses-json",
@@ -875,7 +875,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -902,15 +902,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-responses-stream",
@@ -920,7 +920,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -947,15 +947,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-messages-json",
@@ -965,7 +965,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -992,15 +992,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-messages-stream",
@@ -1010,7 +1010,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -1037,15 +1037,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-gemini-json",
@@ -1055,7 +1055,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -1082,15 +1082,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-chat-gemini-stream",
@@ -1100,7 +1100,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -1127,15 +1127,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-responses-chat-json",
@@ -1145,7 +1145,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -1172,15 +1172,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-responses-chat-stream",
@@ -1190,7 +1190,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -1214,18 +1214,18 @@
       ],
       "target": "grid",
       "before": {
-        "result": "success",
-        "route": "lossless_translation",
+        "result": "failed",
+        "route": "unknown",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Reference stream: terminal output did not contain the streamed message. Corrected on mock; no live inference."
     },
     {
       "id": "grid-responses-responses-json",
@@ -1235,7 +1235,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -1262,15 +1262,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-responses-responses-stream",
@@ -1280,7 +1280,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -1307,15 +1307,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-responses-messages-json",
@@ -1325,7 +1325,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -1352,15 +1352,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-responses-messages-stream",
@@ -1370,7 +1370,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -1394,18 +1394,18 @@
       ],
       "target": "grid",
       "before": {
-        "result": "success",
-        "route": "lossless_translation",
+        "result": "failed",
+        "route": "unknown",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Reference stream: terminal output did not contain the streamed message. Corrected on mock; no live inference."
     },
     {
       "id": "grid-responses-gemini-json",
@@ -1415,7 +1415,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -1442,15 +1442,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-responses-gemini-stream",
@@ -1460,7 +1460,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -1484,18 +1484,18 @@
       ],
       "target": "grid",
       "before": {
-        "result": "success",
-        "route": "lossless_translation",
+        "result": "failed",
+        "route": "unknown",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Reference stream: terminal output did not contain the streamed message. Corrected on mock; no live inference."
     },
     {
       "id": "grid-messages-chat-json",
@@ -1505,7 +1505,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -1532,15 +1532,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-messages-chat-stream",
@@ -1550,7 +1550,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -1577,15 +1577,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-messages-responses-json",
@@ -1595,7 +1595,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -1622,15 +1622,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-messages-responses-stream",
@@ -1640,7 +1640,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -1664,18 +1664,18 @@
       ],
       "target": "grid",
       "before": {
-        "result": "success",
-        "route": "lossless_translation",
+        "result": "failed",
+        "route": "unknown",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Reference stream: content block before message_start. Corrected on mock; no live inference."
     },
     {
       "id": "grid-messages-messages-json",
@@ -1685,7 +1685,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -1712,15 +1712,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-messages-messages-stream",
@@ -1730,7 +1730,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -1757,15 +1757,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-messages-gemini-json",
@@ -1775,7 +1775,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -1802,15 +1802,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-messages-gemini-stream",
@@ -1820,7 +1820,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -1847,15 +1847,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-chat-json",
@@ -1865,7 +1865,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -1892,15 +1892,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-chat-stream",
@@ -1910,7 +1910,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-chat",
+      "model": "lab-grid-openai",
       "egress": "openai:v1",
       "feature": "text",
       "inputs": "text",
@@ -1937,15 +1937,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-chat denotes the local wire fixture lab-grid-openai. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-responses-json",
@@ -1955,7 +1955,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -1982,15 +1982,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-responses-stream",
@@ -2000,7 +2000,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-responses",
+      "model": "lab-grid-responses",
       "egress": "responses:v1",
       "feature": "text",
       "inputs": "text",
@@ -2027,15 +2027,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-responses denotes the local wire fixture lab-grid-responses. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-messages-json",
@@ -2045,7 +2045,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -2072,15 +2072,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-messages-stream",
@@ -2090,7 +2090,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-messages",
+      "model": "lab-grid-anthropic",
       "egress": "anthropic:v1@2023-06-01",
       "feature": "text",
       "inputs": "text",
@@ -2117,15 +2117,15 @@
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "lossless_translation",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-messages denotes the local wire fixture lab-grid-anthropic. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-gemini-json",
@@ -2135,7 +2135,7 @@
       "operation": "generate",
       "mode": "json",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -2162,15 +2162,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "grid-gemini-gemini-stream",
@@ -2180,7 +2180,7 @@
       "operation": "generate",
       "mode": "stream",
       "profile": "router",
-      "model": "mock-gemini",
+      "model": "lab-grid-gemini",
       "egress": "gemini:v1beta",
       "feature": "text",
       "inputs": "text",
@@ -2207,15 +2207,15 @@
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}"
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
       },
-      "limitation": "Mock only. mock-gemini denotes the local wire fixture lab-grid-gemini. No inference."
+      "limitation": "Synthetic three-turn text only. No inference."
     },
     {
       "id": "tools-chat-json",
@@ -4873,10 +4873,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_image_kling_test.go#TestKlingImageEndToEnd"
       },
-      "limitation": "kling-v3 → /v1/images/generations; kling-v3-omni and kling-image-o1 → /v1/images/omni-image. Poll, URL result; reject edits and streaming."
+      "limitation": "Synthetic kling-v3 generations submit, poll, URL result and cost. Not an edit or stream test."
     },
     {
       "id": "kling-image-kling-image-o1-generate",
@@ -4919,10 +4919,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/protocols/images/kling_test.go#TestKlingImageModelAndPathRouting"
       },
-      "limitation": "kling-v3 → /v1/images/generations; kling-v3-omni and kling-image-o1 → /v1/images/omni-image. Poll, URL result; reject edits and streaming."
+      "limitation": "Model recognition and omni-image submit/poll path selection only. The gateway omni image test uses kling-v3-omni, not kling-image-o1."
     },
     {
       "id": "speech",
@@ -5012,10 +5012,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_audio_e2e_test.go#TestSpeechMiniMaxHexHappyPathBillsOfficialCharacters"
       },
-      "limitation": "api.minimax.cn /v1/t2a_v2 hex; MiniMax characters, distinguish estimate and returned usage."
+      "limitation": "Forced MiniMax dialect: hex audio decoding and returned character usage on a synthetic mapping. No host or model verification."
     },
     {
       "id": "zhipu-speech",
@@ -5058,10 +5058,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/service/providerclient/speech_probe_test.go#TestSpeechGenerationProbeOmitsVoiceWhereTheDialectDefaults"
       },
-      "limitation": "open.bigmodel.cn wav default locally, pcm option; character meter."
+      "limitation": "Forced Zhipu probe for glm-tts: omits voice and requests WAV. Not a gateway relay, PCM or billing check."
     },
     {
       "id": "silicon-speech",
@@ -5104,10 +5104,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_audio_e2e_test.go#TestSpeechSiliconFlowMeterCountsBytes"
       },
-      "limitation": "api.siliconflow.cn mp3/opus/wav/pcm, prefixed voice, UTF-8 bytes locally."
+      "limitation": "Forced SiliconFlow dialect: UTF-8 byte meter and settlement only. No voice or format coverage inferred."
     },
     {
       "id": "dash-video-create",
@@ -5151,10 +5151,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: prompt submit and mapped model or path. No external job or provider availability claim."
     },
     {
       "id": "dash-video-status",
@@ -5198,10 +5198,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: poll for completed status. No external job or provider availability claim."
     },
     {
       "id": "dash-video-content",
@@ -5245,10 +5245,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: proxy returned MP4 bytes. No external job or provider availability claim."
     },
     {
       "id": "dash-video-cancel",
@@ -5293,10 +5293,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/video_cancel_test.go#TestCancelForwarding"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: POST to the pending task cancel endpoint. No general retry or settlement claim."
     },
     {
       "id": "dash-video-extensions",
@@ -5341,10 +5341,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/video_extension_test.go#TestExtensionRowAndReserve"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic wan2.7-i2v extension: source job, capped output duration and reservation. Not a completed job."
     },
     {
       "id": "ark-video-create",
@@ -5625,10 +5625,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestKling40SubmitsWithinItsRange"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: prompt submit and mapped model or path. No external job or provider availability claim."
     },
     {
       "id": "kling-video-status",
@@ -5672,10 +5672,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestKling40SubmitsWithinItsRange"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: poll for completed status. No external job or provider availability claim."
     },
     {
       "id": "kling-video-content",
@@ -5719,10 +5719,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestKlingSlotsE2E"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: proxy returned MP4 bytes. No external job or provider availability claim."
     },
     {
       "id": "kling-video-cancel",
@@ -5862,10 +5862,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: prompt submit and mapped model or path. No external job or provider availability claim."
     },
     {
       "id": "mini-video-status",
@@ -5909,10 +5909,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: poll for completed status. No external job or provider availability claim."
     },
     {
       "id": "mini-video-content",
@@ -5956,10 +5956,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: proxy returned MP4 bytes. No external job or provider availability claim."
     },
     {
       "id": "mini-video-cancel",
@@ -6004,10 +6004,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/video_cancel_test.go#TestCancelForwarding"
       },
-      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+      "limitation": "Synthetic job: DELETE of the queued task. No general retry or settlement claim."
     },
     {
       "id": "mini-video-extensions",
@@ -6096,10 +6096,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "none",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/models_test.go#TestRetrieveModel_Found"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Public model ID alpha in the authorized JSON lookup. Does not establish upstream alias mapping or price overrides."
     },
     {
       "id": "local-probe",
@@ -6140,10 +6140,10 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "none",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/service/modeladmin/provider_model_probe_test.go#TestProbeProviderModelShapeFollowsTheDeclaration"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Single-model service probe: text declaration selects basic and vision checks on a fake client. No bulk comparison or HTTP transport verified."
     },
     {
       "id": "local-mix",
@@ -6153,18 +6153,18 @@
       "operation": "mix",
       "mode": "json",
       "profile": "router",
-      "model": "synthetic fixture",
+      "model": "lab-observe",
       "egress": "openai:v1",
       "feature": "mixed input integrity",
-      "inputs": "text + image + audio",
+      "inputs": "text + image + audio + video + file + video URL",
       "outputs": "text",
       "combination": "mixed",
-      "formats": "JSON",
+      "formats": "JSON: PNG, WAV, MP4, PDF, MP3, TXT, JPEG, WebM, HTTPS reference",
       "limits": "unknown",
       "tools": "unknown",
       "reasoning": "unknown",
       "streaming": "not requested",
-      "state": "unknown",
+      "state": "replayed history",
       "price": "unknown",
       "units": "unknown",
       "capability": "unknown",
@@ -6175,18 +6175,18 @@
       ],
       "target": "R02",
       "before": {
-        "result": "success",
-        "route": "native",
-        "evidence": "gateway",
-        "test": "lab/e2e/native-input.spec.mjs#public relay preserves ordered mixed attachments"
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
       },
       "after": {
         "result": "success",
         "route": "native",
         "evidence": "gateway",
-        "test": "lab/e2e/native-input.spec.mjs#public relay preserves ordered mixed attachments"
+        "test": "lab/e2e/native-input.spec.mjs#public relay preserves ordered mixed attachments and refuses unknown references locally"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Chat JSON case: ordered roles, text and attachment hashes; URL compared as a string, not fetched. No matching baseline run attributed."
     },
     {
       "id": "local-skip",
@@ -6196,13 +6196,13 @@
       "operation": "skip",
       "mode": "json",
       "profile": "router",
-      "model": "synthetic fixture",
+      "model": "compatible-only",
       "egress": "openai:v1",
       "feature": "skip incompatible candidate",
-      "inputs": "text + image",
+      "inputs": "text + video + file + audio + text",
       "outputs": "text",
-      "combination": "mixed",
-      "formats": "JSON",
+      "combination": "interleaved",
+      "formats": "JSON: inline MP4, PDF, WAV",
       "limits": "unknown",
       "tools": "unknown",
       "reasoning": "unknown",
@@ -6230,7 +6230,7 @@
         "evidence": "gateway",
         "test": "internal/gateway/refresh_relay_test.go#TestRefreshSkipIncompatibleMapping"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Chat alias lab: skip text-only first-only; one dispatch with the video marker to compatible-only, HTTP 200 and OK. Not a full payload comparison."
     },
     {
       "id": "local-cancel",
@@ -6240,13 +6240,13 @@
       "operation": "cancel",
       "mode": "stream",
       "profile": "router",
-      "model": "synthetic fixture",
+      "model": "actual",
       "egress": "openai:v1",
       "feature": "client cancellation",
-      "inputs": "text",
-      "outputs": "text",
-      "combination": "single",
-      "formats": "SSE",
+      "inputs": "text + video + file + audio + text",
+      "outputs": "no headers or first text delta; logged 499",
+      "combination": "interleaved",
+      "formats": "JSON: inline MP4, PDF, WAV → SSE",
       "limits": "unknown",
       "tools": "unknown",
       "reasoning": "unknown",
@@ -6258,6 +6258,7 @@
       "sources": [],
       "checked": "2026-12-29",
       "adapters": [
+        "native",
         "delivery"
       ],
       "target": "R07",
@@ -6268,12 +6269,12 @@
         "test": null
       },
       "after": {
-        "result": "success",
-        "route": "native",
+        "result": "unknown",
+        "route": "unknown",
         "evidence": "gateway",
         "test": "internal/gateway/refresh_relay_test.go#TestRefreshCancelWithMedia"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Chat alias lab: mock observes the video marker and cancellation before headers or after the first delta. One attempt, persisted 499, marker absent from body logs. Not a completed stream."
     },
     {
       "id": "local-terminal",
@@ -6283,9 +6284,9 @@
       "operation": "terminal",
       "mode": "stream",
       "profile": "router",
-      "model": "synthetic fixture",
+      "model": "private",
       "egress": "openai:v1",
-      "feature": "truncation vs terminal",
+      "feature": "terminal without EOF and multiline alias rewrite",
       "inputs": "text",
       "outputs": "text",
       "combination": "single",
@@ -6316,7 +6317,7 @@
         "evidence": "unit",
         "test": "internal/gateway/refresh_stream_test.go#TestRefreshTerminalWithoutEOF"
       },
-      "limitation": "Fixed at the stream pump. Reader control verified; no live provider timing claim."
+      "limitation": "Chat stream pump only: rewrite private to lab, preserve usage, one sentinel, no read past completion. Baseline failures G06/G07; no provider timing claim."
     },
     {
       "id": "local-repair",
@@ -6326,13 +6327,13 @@
       "operation": "repair",
       "mode": "json",
       "profile": "router",
-      "model": "synthetic fixture",
+      "model": "actual → fallback",
       "egress": "openai:v1",
-      "feature": "retry and URL policy",
-      "inputs": "text + image",
-      "outputs": "text",
-      "combination": "mixed",
-      "formats": "JSON",
+      "feature": "video URL failover policy",
+      "inputs": "video URL",
+      "outputs": "HTTP 502",
+      "combination": "single",
+      "formats": "JSON: video_url (HTTPS)",
       "limits": "unknown",
       "tools": "unknown",
       "reasoning": "unknown",
@@ -6349,18 +6350,18 @@
       ],
       "target": "R09",
       "before": {
-        "result": "success",
-        "route": "native",
-        "evidence": "gateway",
-        "test": "internal/gateway/native_input_retry_test.go#TestNativeInputURLFailover"
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
       },
       "after": {
-        "result": "success",
-        "route": "native",
+        "result": "unknown",
+        "route": "unknown",
         "evidence": "gateway",
         "test": "internal/gateway/native_input_retry_test.go#TestNativeInputURLFailover"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Chat alias lab: mock returns 502 on every attempt and checks the original URL. Unknown and inline-only policies send once; confirmed URL fallback sends twice. Final 502 in all cases, not a successful retry or a local refusal."
     },
     {
       "id": "local-fallback",
@@ -6443,26 +6444,26 @@
       "after": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "none",
-        "test": null
+        "evidence": "unit",
+        "test": "internal/gateway/price_snapshot_test.go#TestPriceSnapshotComesFromTheAttemptThatPriced"
       },
-      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+      "limitation": "Chat JSON: first candidate returns 502; settled prices are those of the serving candidate. Cache accounting is not exercised here."
     },
     {
       "id": "local-client",
       "tier": "A",
-      "client": "hermes-agent@v1.1.2",
+      "client": "hermes-agent@v1.0.2",
       "ingress": "responses:v1",
       "operation": "client",
       "mode": "json",
       "profile": "router",
-      "model": "synthetic fixture",
-      "egress": "responses:v1",
+      "model": "lab-observe",
+      "egress": "openai:v1",
       "feature": "Hermes attachment serialization",
-      "inputs": "text + image",
-      "outputs": "text",
-      "combination": "mixed",
-      "formats": "JSON",
+      "inputs": "text + WAV or text + PDF",
+      "outputs": "input_text only before HTTP; text-only reply",
+      "combination": "two separate turns",
+      "formats": "Chat input_audio (WAV) or file (PDF) → Responses input",
       "limits": "unknown",
       "tools": "unknown",
       "reasoning": "unknown",
@@ -6471,21 +6472,18 @@
       "price": "unknown",
       "units": "unknown",
       "capability": "unknown",
-      "sources": [
-        "herm",
-        "hv",
-        "hermes-agent"
-      ],
+      "sources": [],
       "checked": "2026-12-29",
       "adapters": [
         "native",
-        "responses"
+        "responses",
+        "chat"
       ],
       "target": "R12",
       "before": {
         "result": "unknown",
         "route": "unknown",
-        "evidence": "documentation",
+        "evidence": "none",
         "test": null
       },
       "after": {
@@ -6494,7 +6492,7 @@
         "evidence": "sdk",
         "test": "lab/sdk/hermes_smoke.py#def adapters("
       },
-      "limitation": "Hermes v1.0.2 Responses converter drops PDF and WAV before HTTP. Chat PDF and the independent SDK are positive controls."
+      "limitation": "Installed v1.0.2 (750c82d): the Responses converter drops WAV and PDF separately before HTTP. The lab maps Responses to Chat. Chat PDF survives as a control. Release v1.1.2 was not run."
     },
     {
       "id": "scope-interactions",

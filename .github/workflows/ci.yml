@@ -171,7 +171,7 @@ jobs:
           python-version: '3.13'
       - name: Check protocol inventory and install isolated SDK test dependencies
         run: |
-          python3 docs/compatibility/check.py
+          python3 docs/compatibility/check.py --self-test
           python3 -m venv .scratch/protocol-refresh/sdk/.venv
           .scratch/protocol-refresh/sdk/.venv/bin/python -m pip install --only-binary=:all: -r lab/sdk/requirements.txt
           bash lab/sdk/smoke.sh test

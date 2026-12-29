@@ -13,8 +13,29 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 KEY = "client ingress operation mode profile model egress feature".split()
-SCOPE = "09ca5b0cb97c244b2e38dd463e7fa5158fe892f2c75034932a48a0c114c48880"
-WIRES = ("chat", "responses", "messages", "gemini")
+SCOPE = "6c7640a01376c5e48624d106363b49e42aa9e49e45205e9d4fd1acf49f2eb5f4"
+WIRES = {'chat': 'openai:v1', 'responses': 'responses:v1',
+         'messages': 'anthropic:v1@2023-06-01', 'gemini': 'gemini:v1beta'}
+GRID_SPEC = 'lab/e2e/grid.spec.mjs'
+GRID_NAME = "grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+INSTALLED_CLIENT = 'hermes-agent@v1.0.2'
+MIXED_PARTS = 'text + video + file + audio + text'
+LOCAL_INPUTS = {
+    'local-mix': 'text + image + audio + video + file + video URL',
+    'local-skip': MIXED_PARTS,
+    'local-cancel': MIXED_PARTS,
+    'local-repair': 'video URL',
+    'local-client': 'text + WAV or text + PDF',
+}
+LOCAL_CASES = {
+    # Delivery outcomes, not whether a negative control passed.
+    'local-mix': ('success', 'gateway', 'lab/e2e/native-input.spec.mjs#public relay preserves '
+                  'ordered mixed attachments and refuses unknown references locally'),
+    'local-skip': ('success', 'gateway', 'internal/gateway/refresh_relay_test.go#TestRefreshSkipIncompatibleMapping'),
+    'local-cancel': ('unknown', 'gateway', 'internal/gateway/refresh_relay_test.go#TestRefreshCancelWithMedia'),
+    'local-repair': ('unknown', 'gateway', 'internal/gateway/native_input_retry_test.go#TestNativeInputURLFailover'),
+    'local-client': ('failed', 'sdk', 'lab/sdk/hermes_smoke.py#def adapters('),
+}
 TARGETS = {f"R{i:02}" for i in range(1, 13)} | {"grid"}
 OUTCOMES = "success fallback rejected failed unknown deferred".split()
 
@@ -130,6 +151,24 @@ def sources(data):
     return ids
 
 
+def grid_cases():
+    spec = text(GRID_SPEC)
+    providers = {key: wire.split(':')[0] for key, wire in WIRES.items()}
+    declaration = re.search(r'const protocols = \{([^}]+)\}', spec)
+    require(declaration and dict(re.findall(r"(\w+):\s*'(\w+)'", declaration[1])) == providers
+            and 'const mapped = `lab-grid-${provider_type}`' in spec
+            and 'test(`' + GRID_NAME + '`,' in spec, 'grid runner or fixture mapping changed')
+    return {f'grid-{a}-{b}-{mode}': (WIRES[a], WIRES[b], mode, 'lab-grid-' + providers[b])
+            for a, b, mode in itertools.product(WIRES, WIRES, ('json', 'stream'))}
+
+
+# Verified by running the strict client against db5166b with the same mock.
+REFERENCE_FAILURES = {
+    'grid-responses-chat-stream', 'grid-responses-messages-stream',
+    'grid-messages-responses-stream', 'grid-responses-gemini-stream',
+}
+
+
 def phase(row, when):
     obs = row[when]
     context = row['id'] + '/' + when
@@ -138,6 +177,29 @@ def phase(row, when):
     require(result in OUTCOMES and route in ('native', 'lossless_translation', 'opt_in_fallback',
             'rejected', 'not_implemented', 'unknown'), context + ': result or route')
     require(proof in ('none', 'documentation', 'sdk', 'unit', 'gateway', 'live'), context + ': evidence')
+    require(proof != 'live', context + ': no live observations in this snapshot')
+    if row['target'] == 'grid':
+        expected = 'native' if row['ingress'] == row['egress'] else 'lossless_translation'
+        baseline_failure = when == 'before' and row['id'] in REFERENCE_FAILURES
+        required_result = 'failed' if baseline_failure else 'success'
+        required_route = 'unknown' if baseline_failure else expected
+        require(result == required_result and route == required_route and proof == 'gateway'
+                and obs['test'] == GRID_SPEC + '#' + GRID_NAME, context + ': wrong grid observation')
+    elif when == 'before':
+        if row['id'] == 'local-terminal':
+            require((result, route, proof, obs['test']) == ('failed', 'native', 'unit',
+                    'internal/gateway/refresh_stream_test.go#TestRefreshTerminalWithoutEOF'),
+                    context + ': wrong terminal regression')
+        else:
+            require(result == 'unknown' and proof in ('none', 'documentation'),
+                    context + ': no matching baseline observation')
+    elif row['id'] in LOCAL_CASES:
+        require((result, proof, obs['test']) == LOCAL_CASES[row['id']]
+                and route == ('native' if result == 'success' else 'unknown'),
+                context + ': wrong local observation')
+    else:
+        require(result in ('unknown', 'deferred') and proof in ('none', 'documentation', 'unit'),
+                context + ': unverified target')
     if proof == 'documentation':
         require(row['sources'], context + ': missing reference')
     if proof in ('none', 'documentation'):
@@ -154,9 +216,6 @@ def phase(row, when):
         require(route in ('unknown', 'not_implemented'), context + ': unproven route')
     if result == 'success':
         require(row['capability'] != 'no', context + ': impossible capability')
-        if row['target'] == 'grid':
-            expected = 'native' if row['ingress'] == row['egress'] else 'lossless_translation'
-            require(route == expected, context + ': wrong grid route')
 
 
 def validate(data):
@@ -186,7 +245,8 @@ def validate(data):
             text(path)
         for test in a['tests']:
             reference(test)
-    ids, keys, grid, used = set(), set(), set(), set()
+    ids, keys, used = set(), set(), set()
+    remaining = grid_cases()
     for r in rows:
         fields(r, 'id tier client ingress operation mode profile model egress feature inputs outputs '
                'combination formats limits tools reasoning streaming state price units capability sources '
@@ -206,7 +266,14 @@ def validate(data):
         require(r['tier'] in ('A','B','C') and r['target'] in TARGETS and r['checked'] == data['checked']
                 and r['capability'] in ('yes','no','conditional','unknown'), name + ': classification')
         require((r['mode'] == 'stream') == (r['streaming'] == 'SSE'), name + ': inconsistent streaming')
-        if '@' in r['client']:
+        if name in LOCAL_INPUTS:
+            require(r['inputs'] == LOCAL_INPUTS[name], name + ': wrong fixture input')
+        if name == 'local-repair':
+            require(r['outputs'] == 'HTTP 502', name + ': expected upstream error')
+        if name == 'local-client':
+            require(r['client'] == INSTALLED_CLIENT and r['ingress'] == 'responses:v1'
+                    and r['egress'] == 'openai:v1', name + ': installed converter or destination')
+        elif '@' in r['client']:
             package, version = r['client'].split('@')
             require(data['versions'][package] == version, name + ': client version')
         if r['profile'] in data['versions']:
@@ -214,9 +281,12 @@ def validate(data):
         for when in ('before', 'after'):
             phase(r, when)
         if r['target'] == 'grid':
-            grid.add(name)
-    require(grid == {f'grid-{a}-{b}-{m}' for a, b, m in itertools.product(WIRES, WIRES, ('json','stream'))},
-            'incomplete 4 × 4 × 2 grid')
+            require(remaining.pop(name, None) == (r['ingress'], r['egress'], r['mode'], r['model']),
+                    name + ': wrong grid ID, wire, mode or mock model')
+            require(r['inputs'] == r['outputs'] == 'text' and r['combination'] == 'single'
+                    and r['formats'] == ('SSE' if r['mode'] == 'stream' else 'JSON'),
+                    name + ': wrong grid payload')
+    require(not remaining, 'incomplete 4 × 4 × 2 grid: ' + ', '.join(sorted(remaining)))
     require({r['profile'] for r in rows} == profiles.keys() and used == adapters.keys(), 'unused inventory')
     require({r['target'] for r in rows} == TARGETS, 'missing regression target')
     require(scope(data) == SCOPE, 'review fixed row keys; new digest: ' + scope(data))
@@ -246,7 +316,8 @@ def render(data):
              '', '[Sources](sources.md) · [Changes and evidence rules](changes.md)', '',
              'Rows describe test targets, **not available routes**. Capability refers to the specified '
              'contract, not the gateway. Unknown is neither support nor denial. Test symbols in the '
-             'inventory are review anchors only. Prices are unknown unless independently sourced.', '',
+             'inventory are review anchors only. Prices are unknown unless independently sourced. '
+             'A cancellation or an expected upstream error does not count as successful delivery.', '',
              '## Coverage', '']
 
     def table(labels, records):
@@ -297,19 +368,71 @@ def render(data):
                 r['operation'] + ' / ' + r['mode'], r['profile'], r['model'], r['egress'], r['feature'],
                 r['capability'], observation(r['before']), observation(r['after'])) for r in subset))
     lines.extend(['## Feature details', '', 'Grid defaults: stateless text → text, single modality, '
-                  'JSON or SSE, no tools requested. See JSON for all fields and adapter paths.', ''])
+                  'JSON or SSE, no tools requested. Grid model IDs are the mapped receiver fixtures, '
+                  'not the random public aliases. See JSON for all fields and adapter paths.', ''])
     cols = 'id inputs outputs combination formats limits tools reasoning streaming state price units sources checked limitation'.split()
     table(cols, ([' '.join(r[c]) if c == 'sources' else r[c] for c in cols]
                  for r in rows if r['target'] != 'grid'))
     return '\n'.join(lines)
 
 
+def negative_controls(data):
+    """Try corruptions in memory, including valid references to the wrong tests."""
+    rows = {r['id']: r for r in data['rows']}
+    total = 0
+
+    def reject(obj, **changes):
+        nonlocal total
+        original = obj.copy()
+        obj.update(changes)
+        try:
+            validate(data)
+        except ValueError:
+            total += 1
+        else:
+            raise ValueError(f'accepted corruption: {changes}')
+        finally:
+            obj.update(original)
+
+    for name in REFERENCE_FAILURES:
+        reject(rows[name], before=rows[name]['after'])
+        reject(rows[name], after=rows[name]['before'])
+    for when in ('before', 'after'):
+        for name in ('grid-chat-chat-json', 'grid-messages-gemini-stream'):
+            obs = rows[name][when]
+            reject(obs, result='failed')
+            reject(obs, result='unknown', route='unknown', evidence='none', test=None)
+            reject(obs, evidence='unit')
+            reject(obs, evidence='live')
+            reject(obs, test=rows['local-mix']['after']['test'])
+            reject(obs, test=GRID_SPEC + '#grid-${ingress}-${out}')
+            reject(obs, route='native' if obs['route'] != 'native' else 'lossless_translation')
+    reject(data, rows=[r for r in data['rows'] if r['id'] != 'grid-responses-chat-stream'])
+    reject(rows['grid-chat-messages-json'], model='lab-grid-messages')
+    reject(rows['grid-gemini-chat-stream'], model='lab-grid-gemini')
+    reject(rows['local-client'], client='hermes-agent@' + data['versions']['hermes-agent'])
+    reject(rows['local-client'], egress='responses:v1')
+    for name in LOCAL_INPUTS:
+        reject(rows[name], inputs='text + image')
+    reject(rows['local-repair'], outputs='text')
+    reject(rows['local-skip']['after'], test=rows['local-cancel']['after']['test'])
+    for name in ('local-repair', 'local-cancel', 'local-skip', 'local-mix'):
+        reject(rows[name], before=rows['local-mix']['after'])
+    for name in ('local-repair', 'local-cancel', 'local-usage', 'dash-video-create'):
+        reject(rows[name]['after'], result='success', route='native', evidence='gateway')
+    validate(data)
+    print(f'OK: rejected {total} in-memory corruptions')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true', help='regenerate matrix.md after validation')
+    parser.add_argument('--self-test', action='store_true', help='run in-memory negative controls')
     args = parser.parse_args()
     data = json.loads((HERE / 'matrix.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
     count = validate(data)
+    if args.self_test:
+        negative_controls(data)
     md = HERE / 'matrix.md'
     expected = render(data)
     if args.write:
