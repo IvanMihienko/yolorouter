@@ -1816,6 +1816,13 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 		return attemptNextCandidate, nil
 	}
 	codecsFor(egress.Protocol).RequestEncoder.SetupRequest(req, plaintext)
+	// Never downgrade a native Messages caller to the translation default.
+	// Do not copy arbitrary inbound headers to an upstream.
+	if egress.Passthrough && egress.Protocol == protocols.ProtocolClaude && rc.ingress == protocols.ProtocolClaude {
+		if version := c.GetHeader("anthropic-version"); version != "" {
+			req.Header.Set("anthropic-version", version)
+		}
+	}
 	// A content type the payload stated for the body it built is authoritative
 	// over the egress codec's. The codec's header is right for the JSON
 	// protocols and wrong for a body that is not JSON — a re-encoded multipart

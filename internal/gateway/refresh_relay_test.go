@@ -138,3 +138,40 @@ func TestRefreshSkipIncompatibleMapping(t *testing.T) {
 		t.Errorf("status %d sends %d", rec.Code, hits.Load())
 	}
 }
+func TestRefreshMessagesVersion(t *testing.T) {
+	for _, version := range []string{"", "2023-06-01", "2026-10-21"} {
+		t.Run("request-"+version, func(t *testing.T) {
+			db := testutil.NewSQLiteDB(t)
+			svc := newSvc(t, db)
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				want := version
+				if want == "" {
+					want = "2023-06-01"
+				}
+				if got := r.Header.Get("anthropic-version"); got != want {
+					t.Errorf("version %q want %q", got, want)
+				}
+				if r.Header.Get("X-Unrelated") != "" {
+					t.Error("unexpected client header")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				if _, err := io.WriteString(w, `{"type":"message","model":"actual","role":"assistant","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn","usage":{"input_tokens":4,"output_tokens":2}}`); err != nil {
+					t.Error(err)
+				}
+			}))
+			defer up.Close()
+			provider := createAnthropicProvider(t, db, "local", up.URL)
+			createProviderKey(t, db, svc.secrets, provider.ID, "fixture-only", "lab", 1, true)
+			model := createModelAndCandidate(t, db, provider, "lab", "actual", true, true, 1)
+			ctx, rec := newCtxPath("/v1/messages", []byte(`{"model":"lab","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`))
+			if version != "" {
+				ctx.Request.Header.Set("anthropic-version", version)
+			}
+			ctx.Request.Header.Set("X-Unrelated", "ignore")
+			svc.Handle(ctx, createAPIKey(t, db, APIKeyStatusActive, []uint{model.ID}))
+			if rec.Code != 200 {
+				t.Errorf("status %d", rec.Code)
+			}
+		})
+	}
+}
