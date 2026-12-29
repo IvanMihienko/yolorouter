@@ -185,3 +185,22 @@ func TestNativeInputDiscovery(t *testing.T) {
 		t.Fatal("advertised unknown input")
 	}
 }
+func TestNativeInputReviewGuards(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		proto protocols.ProtocolID
+		body  string
+	}{
+		{"conflicting file sources", protocols.ProtocolResponses, `{"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.invalid/test.pdf","file_data":"data:application/pdf;base64,UERG"}]}]}`},
+		{"misplaced message attachment", protocols.ProtocolOpenAI, `{"messages":[{"role":"user","content":"hello","attachments":[{"file_id":"unbound"}]}]}`},
+		{"untyped media", protocols.ProtocolOpenAI, chatInput(`{"type":"text","text":"hi"},{"input_video":{"data":"VklE"}}`)},
+		{"ambiguous audio", protocols.ProtocolResponses, `{"input":[{"role":"user","content":[{"type":"input_audio","input_audio":{"format":"wav","data":"V0FW"},"audio_url":"https://example.invalid/clip.wav"}]}]}`},
+		{"ambiguous gemini part", protocols.ProtocolGemini, `{"contents":[{"parts":[{"inlineData":{"mimeType":"video/mp4","data":"VklE"},"fileData":{"mimeType":"video/mp4","fileUri":"https://example.invalid/clip.mp4"}}]}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := scanInput(tc.proto, []byte(tc.body), 0); err == nil {
+				t.Error("ambiguous or misplaced media was accepted")
+			}
+		})
+	}
+}

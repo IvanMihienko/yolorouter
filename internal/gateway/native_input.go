@@ -25,13 +25,36 @@ var errInputLimit = errors.New("attachment exceeds the size limit")
 // SensitiveInput also runs on truncated and malformed bodies on rejection
 // paths, before any decoder or payload log policy is available.
 func SensitiveInput(body []byte) bool {
-	for _, marker := range []string{`"content":[`, `"parts":[`, `"input":[`, `"image`, `"input_image`, `"video`, `"input_video`, `"audio`, `"input_audio`, `"file`, `"input_file`, `"document`, `"inline`, `"source"`, `;base64,`, `https://`, `http://`, `\u00`} {
+	for _, marker := range []string{`"attachment`, `"content":[`, `"parts":[`, `"input":[`, `"image`, `"input_image`, `"video`, `"input_video`, `"audio`, `"input_audio`, `"file`, `"input_file`, `"document`, `"inline`, `"source"`, `;base64,`, `https://`, `http://`, `\u00`} {
 		if bytes.Contains(body, []byte(marker)) {
 			return true
 		}
 	}
 	return false
 }
+
+// Keep a single source of content per part. An ambiguous input must not
+// be interpreted differently by the admission check and the wire codec.
+func hasMediaFields(x map[string]any) bool {
+	for _, k := range []string{"file_id", "fileId", "file_data", "file_url", "fileData", "inline_data", "inlineData", "video_url", "image_url", "input_audio", "input_video", "input_file", "input_image", "audio_url", "file", "attachment", "attachments"} {
+		if x[k] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func conflictingMediaSources(p map[string]any) bool {
+	sources := 0
+	for _, k := range []string{"inlineData", "inline_data", "fileData", "file_data", "input_audio", "audio_url", "video_url", "image_url", "file_url", "file", "source"} {
+		if p[k] != nil {
+			sources++
+		}
+	}
+	file, _ := p["file"].(map[string]any)
+	return sources > 1 || file["file_data"] != nil && file["file_url"] != nil
+}
+
 func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManifest, error) {
 	var root map[string]any
 	if json.Unmarshal(body, &root) != nil {
@@ -54,6 +77,9 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 			typ, _ := x["type"].(string)
 			if x["file_id"] != nil || x["fileId"] != nil || typ == "file_id" {
 				return errors.New("unbound provider file ID")
+			}
+			if conflictingMediaSources(x) {
+				return errors.New("conflicting media input sources")
 			}
 			if m, ok := protocols.InputPart(proto, x); ok {
 				for _, field := range []string{"file", "source", "image_url", "video_url"} {
@@ -80,10 +106,8 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 			default:
 				return errors.New("unsupported input content part")
 			}
-			for _, key := range []string{"file_data", "fileData", "inline_data", "inlineData", "video_url", "image_url", "input_audio", "audio_url", "file", "source", "attachment", "attachments"} {
-				if x[key] != nil {
-					return errors.New("unsupported media input shape")
-				}
+			if hasMediaFields(x) || x["source"] != nil {
+				return errors.New("unsupported media input shape")
 			}
 			for _, key := range []string{"content", "output", "parts", "functionResponse", "function_response"} {
 				if nested := x[key]; nested != nil {
@@ -101,9 +125,15 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 	} else if proto == protocols.ProtocolResponses {
 		key = "input"
 	}
+	if hasMediaFields(root) {
+		return nil, errors.New("media requires message content")
+	}
 	messages, _ := root[key].([]any)
 	for _, item := range messages {
 		msg, _ := item.(map[string]any)
+		if hasMediaFields(msg) {
+			return nil, errors.New("media requires message content")
+		}
 		role, _ := msg["role"].(string)
 		native := role != "user" && !(proto == protocols.ProtocolGemini && role == "")
 		if err := scan(msg[field], native, 0); err != nil {
