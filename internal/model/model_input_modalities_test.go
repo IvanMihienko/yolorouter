@@ -24,11 +24,11 @@ func TestCanonicalInputModalities(t *testing.T) {
 	})
 
 	t.Run("valid ids are stored in submitted order", func(t *testing.T) {
-		out, err := CanonicalInputModalities([]string{InputModalityText, InputModalityImage, InputModalityAudio, InputModalityVideo})
+		out, err := CanonicalInputModalities([]string{InputModalityText, InputModalityImage, InputModalityAudio, InputModalityVideo, InputModalityFile})
 		if err != nil {
 			t.Fatalf("canonicalize: %v", err)
 		}
-		if out != `["text","image","audio","video"]` {
+		if out != `["text","image","audio","video","file"]` {
 			t.Fatalf("canonical form = %q", out)
 		}
 	})

@@ -225,13 +225,14 @@ const (
 	InputModalityImage = "image"
 	InputModalityAudio = "audio"
 	InputModalityVideo = "video"
+	InputModalityFile  = "file"
 )
 
 // ValidInputModalities is the write-path vocabulary for input_modalities,
 // mirroring ValidOutputModalities. The read path (InputModalityList) is
 // deliberately laxer — an unknown id in a stored row reads as simply not
 // that modality rather than failing anything.
-var ValidInputModalities = []string{InputModalityText, InputModalityImage, InputModalityAudio, InputModalityVideo}
+var ValidInputModalities = []string{InputModalityText, InputModalityImage, InputModalityAudio, InputModalityVideo, InputModalityFile}
 
 // CanonicalInputModalities validates an input declaration from the write
 // path and returns the JSON form the column stores. The empty string (also

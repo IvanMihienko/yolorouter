@@ -60,7 +60,7 @@ type updateModelRequest struct {
 	// is legal and means "clear back to undeclared" (an input declaration has
 	// a meaningful no-declaration state; an output one does not). Absent
 	// keeps the stored declaration. The service validates the vocabulary.
-	InputModalities *[]string `json:"input_modalities" binding:"omitempty,max=4,dive,max=32"`
+	InputModalities *[]string `json:"input_modalities" binding:"omitempty,max=5,dive,max=32"`
 	// SupportsTools / SupportsReasoning are tri-state capability declarations
 	// in the same string-enum form as ImageInput: "yes" / "no" / "unknown",
 	// absent = don't touch.

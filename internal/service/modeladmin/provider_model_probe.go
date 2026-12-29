@@ -31,8 +31,9 @@ import (
 // stored-candidate flows keep their three probes, and their consumers keep
 // reading exactly those.
 type ProviderModelProbe struct {
-	Report CandidateTestReport `json:"report"`
-	Vision ProbeReport         `json:"vision"`
+	Report CandidateTestReport                    `json:"report"`
+	Vision ProbeReport                            `json:"vision"`
+	Inputs map[string]providerclient.InputVerdict `json:"inputs,omitempty"`
 }
 
 // ProbeProviderModel resolves the provider and its highest-priority usable
@@ -47,6 +48,12 @@ type ProviderModelProbe struct {
 // presentation an upstream-refused probe gets, so the probe dialog renders
 // one shape no matter which side refused the credential.
 func (s *ModelService) ProbeProviderModel(ctx context.Context, providerID uint, providerModelName string, outputModalities []string) (ProviderModelProbe, error) {
+	return s.ProbeProviderModelWithInputs(ctx, providerID, providerModelName, outputModalities, false)
+}
+
+// ProbeProviderModelWithInputs enables the extra checks only on an explicit
+// single probe. Queue and bulk callers keep their existing request budgets.
+func (s *ModelService) ProbeProviderModelWithInputs(ctx context.Context, providerID uint, providerModelName string, outputModalities []string, native bool) (ProviderModelProbe, error) {
 	if len(outputModalities) > 0 {
 		if _, err := model.CanonicalOutputModalities(outputModalities); err != nil {
 			return ProviderModelProbe{}, fmt.Errorf("%w: %v", errcode.ErrModelOutputModalityInvalid, err)
@@ -95,10 +102,22 @@ func (s *ModelService) ProbeProviderModel(ctx context.Context, providerID uint, 
 	// the credential failure. The queue, the retest and the test-and-create
 	// paths never reach here, so they never send an image request.
 	var vision ProbeReport
+	var inputs map[string]providerclient.InputVerdict
 	if shape == probeShapeChat && report.Basic.Passed() {
 		vision = s.runVisionProbe(ctx, proto, provider.BaseURL, plaintext, providerModelName)
+		if client, ok := s.client.(interface {
+			ProbeInput(context.Context, protocols.ProtocolID, string, string, string, string) providerclient.InputVerdict
+		}); ok && native {
+			inputs = make(map[string]providerclient.InputVerdict, 3)
+			for _, kind := range []string{model.InputModalityAudio, model.InputModalityVideo, model.InputModalityFile} {
+				if ctx.Err() != nil {
+					break
+				}
+				inputs[kind] = client.ProbeInput(ctx, proto, provider.BaseURL, plaintext, providerModelName, kind)
+			}
+		}
 	}
-	return ProviderModelProbe{Report: report, Vision: vision}, nil
+	return ProviderModelProbe{Report: report, Vision: vision, Inputs: inputs}, nil
 }
 
 // probeWithoutCredential presents a provider with no usable key the way an
