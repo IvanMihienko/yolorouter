@@ -59,11 +59,40 @@ func conflictingMediaSources(p map[string]any) bool {
 	return sources > 1 || file["file_data"] != nil && file["file_url"] != nil
 }
 
+// For string-only envelopes Unmarshal reads directly from the request slice.
+// UseNumber needs a streaming decoder, which would otherwise copy a large
+// base64 body into successively larger buffers. This is only a fast-path
+// selector: both branches validate the entire JSON input. A backslash before
+// a possible closing quote is ambiguous, so use the precise path there too.
+func needsExactNumbers(data []byte) bool {
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		if c >= '0' && c <= '9' {
+			return true
+		}
+		if c == '"' {
+			n := bytes.IndexByte(data[i+1:], '"')
+			if n < 0 || data[i+n] == '\\' {
+				return true
+			}
+			i += n + 1
+		}
+	}
+	return false
+}
+
+func decodeEnvelope(data []byte, dst *map[string]any) bool {
+	if !needsExactNumbers(data) {
+		return json.Unmarshal(data, dst) == nil && *dst != nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	return dec.Decode(dst) == nil && *dst != nil && dec.Decode(new(any)) == io.EOF
+}
+
 func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManifest, error) {
 	var root map[string]any
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	if dec.Decode(&root) != nil || dec.Decode(new(any)) != io.EOF {
+	if !decodeEnvelope(body, &root) {
 		return nil, errors.New("invalid input JSON")
 	}
 	if unboundResource(proto, root) {

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -107,5 +108,22 @@ func TestRefreshRunningTool(t *testing.T) {
 	out, e := p.PrepareUpstream(Candidate{EgressProtocol: protocols.ProtocolClaude, ProviderModelName: "actual", Passthrough: true})
 	if e != nil || !strings.Contains(string(out.Body), `"running"`) {
 		t.Fatal("native async result lost", e)
+	}
+}
+func TestRefreshEnvelopePrecision(t *testing.T) {
+	for _, body := range []string{`{"v":9007199254740993}`, `{"name":"a\"b","v":9007199254740993}`, `{"name":"b\\","v":9007199254740993}`} {
+		var obj map[string]any
+		if !decodeEnvelope([]byte(body), &obj) || obj["v"] != json.Number("9007199254740993") {
+			t.Error("lost exact metadata")
+		}
+	}
+	for _, body := range []string{`{} {}`, `{"v":1} {}`, `{"v":"`, `null`} {
+		var obj map[string]any
+		if decodeEnvelope([]byte(body), &obj) {
+			t.Error("accepted invalid envelope")
+		}
+	}
+	if needsExactNumbers([]byte(`{"input_audio":{"data":"M0123456","format":"mp3"}}`)) {
+		t.Error("digits inside strings should not require a second buffer")
 	}
 }

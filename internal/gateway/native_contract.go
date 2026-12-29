@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"reflect"
 	"strings"
 
@@ -180,12 +179,7 @@ func preservesContract(proto protocols.ProtocolID, before, after []byte) bool {
 		return true
 	}
 	var a, b map[string]any
-	decode := func(data []byte, dst *map[string]any) bool {
-		dec := json.NewDecoder(bytes.NewReader(data))
-		dec.UseNumber()
-		return dec.Decode(dst) == nil && *dst != nil && dec.Decode(new(any)) == io.EOF
-	}
-	if !decode(before, &a) || !decode(after, &b) || unboundResource(proto, b) {
+	if !decodeEnvelope(before, &a) || !decodeEnvelope(after, &b) || unboundResource(proto, b) {
 		return false
 	}
 	same := func(x, y map[string]any, fields ...string) bool {
