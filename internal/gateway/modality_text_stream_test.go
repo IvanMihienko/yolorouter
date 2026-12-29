@@ -589,18 +589,8 @@ func upstreamStreamThatBreaks(t *testing.T, body string, err error) *http.Respon
 	}
 }
 
-// TestWhatCountsAsAWholeStreamDiffersByProtocol pins the one thing the two
-// pumps deliberately disagree about.
-//
-// Both forgive a transport error that arrives after the response was already
-// whole — an upstream closing badly on its way out interrupts nothing. They do
-// not agree on what whole means. OpenAI reports usage in a frame of its own, so
-// a stream that reached the terminator without one stopped short; the other
-// protocols carry usage inside their terminal event, and demanding it
-// separately would file finished streams as broken.
-//
-// Both fixtures deliberately omit usage. That is the case where one condition
-// for both would quietly change an answer.
+// With or without usage, the complete wire terminal ends the stream. Neither
+// protocol should read the transport failure waiting just beyond it.
 func TestWhatCountsAsAWholeStreamDiffersByProtocol(t *testing.T) {
 	const openAIStream = `data: {"id":"c1","model":"gpt-4o-real","choices":[{"delta":{"content":"hi"}}]}` + "\n\n" +
 		"data: [DONE]\n\n"
@@ -617,27 +607,21 @@ func TestWhatCountsAsAWholeStreamDiffersByProtocol(t *testing.T) {
 		"event: message_stop\n" +
 		`data: {"type":"message_stop"}` + "\n\n"
 
-	t.Run("openai wants its usage frame", func(t *testing.T) {
+	t.Run("openai", func(t *testing.T) {
 		got := runStream(t, protocols.ProtocolOpenAI, protocols.ProtocolOpenAI, true, "/v1/chat/completions", openAICaller,
 			upstreamStreamThatBreaks(t, openAIStream, io.ErrUnexpectedEOF))
-		// The caller already holds a terminator, and then gets a second one
-		// after the error frame: the stream is closed off the only way SSE
-		// allows once bytes are out.
 		checkStream(t, streamWant{
 			clientBody: `data: {"choices":[{"delta":{"content":"hi"}}],"id":"c1","model":"gpt-4o"}` + "\n\n" +
-				"data: [DONE]\n\n" +
-				`data: {"error":{"message":"upstream stream interrupted (request: ` + streamRequestID + `)","type":"upstream_error"}}` + "\n\n" +
 				"data: [DONE]\n\n",
 			captureExists: true, firstByteSent: true,
-			clientStatus: http.StatusOK, verdict: fact.VerdictSettled, committed: true, complete: false,
+			clientStatus: http.StatusOK, verdict: fact.VerdictSettled, committed: true, complete: true,
 		}, got)
-
-		if got.delivery.Fault != fact.FaultUpstream {
-			t.Errorf("fault = %v, want upstream", got.delivery.Fault)
+		if got.delivery.Fault != fact.FaultNone || got.delivery.Usage != nil {
+			t.Errorf("unexpected fault or fabricated usage: %+v", got.delivery)
 		}
 	})
 
-	t.Run("claude does not", func(t *testing.T) {
+	t.Run("claude", func(t *testing.T) {
 		got := runStream(t, protocols.ProtocolClaude, protocols.ProtocolClaude, true, "/v1/messages", claudeCaller,
 			upstreamStreamThatBreaks(t, claudeStream, io.ErrUnexpectedEOF))
 		// No error frame: this stream reached its terminal event, so the read

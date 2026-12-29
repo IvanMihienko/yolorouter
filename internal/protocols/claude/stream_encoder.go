@@ -31,20 +31,33 @@ func NewStreamEncoder() *StreamEncoder {
 	}
 }
 
+// SetMessageDefaults supplies the public alias and a local message ID when
+// a provider starts with a content delta instead of a creation event.
+func (e *StreamEncoder) SetMessageDefaults(id, model string) {
+	e.id, e.model = id, model
+}
+
 func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protocols.SSEEvent {
 	var events []protocols.SSEEvent
-
 	for _, delta := range deltas {
+		if !e.started {
+			switch d := delta.(type) {
+			case protocols.DeltaMessageStart:
+				if d.ID != "" {
+					e.id = d.ID
+				}
+				if e.model == "" {
+					e.model = d.Model
+				}
+				e.started = true
+			case protocols.DeltaText, protocols.DeltaThinking, protocols.DeltaToolCallStart, protocols.DeltaDone:
+				e.started = true
+			}
+			if e.started {
+				events = append(events, protocols.SSEEvent{Event: "message_start", Data: e.marshalMessageStart(e.id, e.model)})
+			}
+		}
 		switch d := delta.(type) {
-		case protocols.DeltaMessageStart:
-			e.model = d.Model
-			e.id = d.ID
-			e.started = true
-			events = append(events, protocols.SSEEvent{
-				Event: "message_start",
-				Data:  e.marshalMessageStart(d.ID, d.Model),
-			})
-
 		case protocols.DeltaText:
 			if !e.blockOpen || e.blockType != "text" {
 				events = append(events, e.closeBlock()...)

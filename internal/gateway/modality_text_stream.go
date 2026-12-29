@@ -2,9 +2,7 @@ package gateway
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +10,7 @@ import (
 	"github.com/yolorouter/yolorouter/internal/fact"
 	"github.com/yolorouter/yolorouter/internal/protocols"
 	"github.com/yolorouter/yolorouter/internal/protocols/chat"
+	"github.com/yolorouter/yolorouter/internal/protocols/claude"
 )
 
 // deliverStream sends a response the caller reads as it arrives.
@@ -69,6 +68,11 @@ func (p *textPayload) settleStream(tools DeliveryTools, resp *http.Response, rep
 		// seen, so it is not recorded as complete.
 		return fact.Truncated(http.StatusOK, http.StatusOK, fact.FaultUpstream,
 			noDoneTerminatorReason, err).WithUsage(report)
+
+	case errors.Is(err, errNativeStreamFailure):
+		// The provider's own error event has already reached the client.
+		return fact.Truncated(http.StatusOK, http.StatusOK, fact.FaultUpstream,
+			"stream_partial: "+err.Error(), err).WithUsage(report)
 
 	case errors.Is(err, errStreamEndedUnannounced):
 		// Same shape as above and a different reason on purpose: this one is
@@ -142,6 +146,9 @@ func (p *textPayload) deliverTranslatedStream(tools DeliveryTools, resp *http.Re
 
 	decoder := codecsFor(p.cand.EgressProtocol).NewStreamDecoder()
 	inner := codecsFor(p.ingress).NewStreamEncoder()
+	if messages, ok := inner.(*claude.StreamEncoder); ok {
+		messages.SetMessageDefaults("msg_"+tools.RequestID, p.meta.Model)
+	}
 	// Only an OpenAI caller has a knob for this, and only the concrete encoder
 	// carries it — the override wrapper below exposes the interface alone.
 	if p.ingress == protocols.ProtocolOpenAI {
@@ -152,13 +159,7 @@ func (p *textPayload) deliverTranslatedStream(tools DeliveryTools, resp *http.Re
 	encoder := tools.Codecs.WrapStream(inner)
 
 	buf := captureBuffer{capture: tools.Capture}
-	var usage *protocols.IRUsage
-	var err error
-	if p.cand.EgressProtocol == protocols.ProtocolGemini {
-		usage, err = protocols.IRStreamRelayJSONLines(tools.Client, resp, decoder, encoder, buf, nil, nil)
-	} else {
-		usage, err = protocols.IRStreamRelay(tools.Client, resp, decoder, encoder, buf, nil, nil)
-	}
+	usage, err := protocols.IRStreamRelayFor(p.cand.EgressProtocol, tools.Client, resp, decoder, encoder, buf, nil, nil)
 	// Kept even on the error paths: the upstream reported these however the
 	// delivery then went, and an attempt that dropped them would be billed as
 	// though it had consumed nothing.
@@ -266,61 +267,6 @@ func (s *streamPump) flush() error {
 	return nil
 }
 
-// newStreamScanner reads the upstream one SSE line at a time with a bound on
-// how long one line may be.
-//
-// A Scanner rather than a Reader: ReadBytes allocates the whole line before any
-// length check could run, which makes the cap decorative against exactly the
-// upstream it exists to guard against.
-func newStreamScanner(resp *http.Response) *bufio.Scanner {
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Split(splitJSONData)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
-	return scanner
-}
-
-// splitJSONData coalesces JSON spanning consecutive data fields. Do not
-// withhold an already complete line: some compatible providers omit separators.
-func splitJSONData(data []byte, atEOF bool) (int, []byte, error) {
-	advance, line, err := bufio.ScanLines(data, atEOF)
-	start, ok := protocols.SSEDataPayloadStart(line)
-	if err != nil || !ok || len(line) == start || json.Valid(line[start:]) || bytes.Equal(bytes.TrimSpace(line[start:]), []byte("[DONE]")) {
-		return advance, line, err
-	}
-	n := advance
-	var joined []byte
-	for n < len(data) {
-		size, next, e := bufio.ScanLines(data[n:], atEOF)
-		if e != nil {
-			return 0, nil, e
-		}
-		if size == 0 {
-			return 0, nil, nil
-		}
-		k, more := protocols.SSEDataPayloadStart(next)
-		if !more {
-			break
-		}
-		if joined == nil {
-			joined = bytes.Clone(line[start:])
-		}
-		joined = append(joined, '\n')
-		joined = append(joined, next[k:]...)
-		n += size
-	}
-	if n == len(data) && !atEOF {
-		return 0, nil, nil
-	}
-	if joined != nil {
-		var compact bytes.Buffer
-		compact.WriteString("data: ")
-		if json.Compact(&compact, joined) == nil {
-			return n, compact.Bytes(), nil
-		}
-	}
-	return advance, line, nil
-}
-
 // pumpSameProtocol forwards an OpenAI stream to an OpenAI caller, rewriting the
 // model name in each chunk back to the one the caller asked for and dropping
 // the usage frame the gateway asked for on its own behalf.
@@ -333,14 +279,12 @@ func (p *textPayload) pumpSameProtocol(tools DeliveryTools, resp *http.Response)
 	pump := &streamPump{tools: tools}
 	var usage *protocols.IRUsage
 	doneSeen := false
-	scanner := newStreamScanner(resp)
+	scanner := protocols.NewSSEScanner(resp.Body, protocols.ProtocolOpenAI, maxStreamLineBytes)
 	for scanner.Scan() {
 		if pump.callerGone() {
 			return clientDisconnectOutcome(usage, doneSeen)
 		}
-		// ScanLines strips the newline; put it back so every line downstream
-		// has the shape it arrived in.
-		line := append(scanner.Bytes(), '\n')
+		line := scanner.Bytes()
 
 		forward, err := pump.admit(line)
 		if err != nil {
@@ -363,17 +307,14 @@ func (p *textPayload) pumpSameProtocol(tools DeliveryTools, resp *http.Response)
 		if ferr := pump.flush(); ferr != nil {
 			return usage, ferr
 		}
-		// Both the accounting frame and the complete sentinel have arrived.
-		// Waiting for TCP EOF now can stall an otherwise finished request.
-		if doneSeen && usage != nil && len(line) == 1 {
-			return usage, nil
-		}
 	}
 	// The usage frame is OpenAI's own trailing matter, and this gateway asks
 	// every upstream for it whether or not the caller wanted it — so its arrival
 	// is a fact about the completion that survives a missing terminator.
 	return usage, pump.end(scanner.Err(), doneSeen, usage != nil)
 }
+
+var errNativeStreamFailure = errors.New("upstream sent a terminal error event")
 
 // pumpSameProtocolDecoded forwards a non-OpenAI stream to a caller who speaks
 // the same protocol as the provider.
@@ -409,12 +350,12 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 	// rewritten, so later lines skip a parse that cannot find anything.
 	claudeModelRewritten := false
 
-	scanner := newStreamScanner(resp)
+	scanner := protocols.NewSSEScanner(resp.Body, p.cand.EgressProtocol, maxStreamLineBytes)
 	for scanner.Scan() {
 		if pump.callerGone() {
 			return clientDisconnectOutcome(currentUsage(), sig.SawDone)
 		}
-		line := append(scanner.Bytes(), '\n')
+		line := scanner.Bytes()
 		// Rewritten before both the decode and the write, so the caller, the
 		// usage decoder, and the audit trail all see the same bytes.
 		line = rewritePassthroughStreamModel(p.cand.EgressProtocol, line, p.meta.Model, &claudeModelRewritten)
@@ -436,19 +377,15 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 			return currentUsage(), ferr
 		}
 	}
-	if scanErr := scanner.Err(); scanErr == nil {
-		// Clean EOF: some decoders only emit their terminal delta once a
-		// trailing boundary confirms the buffered event is complete, which an
-		// EOF right after the last byte would otherwise miss.
-		if deltas, _ := decoder.Finish(); len(deltas) > 0 {
-			accumulate(deltas)
+	if scanner.Err() == nil {
+		// At EOF or a wire terminal, drain deferred usage and the Claude
+		// message_stop fallback. An explicit error overrides earlier stop reasons.
+		deltas, finishErr := decoder.Finish()
+		accumulate(deltas)
+		if finishErr != nil && pump.committed {
+			return currentUsage(), errNativeStreamFailure
 		}
 	}
-	// One answer to both questions: these protocols carry usage inside their
-	// terminal event, so nothing arrives after it that could vouch for a
-	// completion the terminal event did not announce. There is also no sentinel
-	// for a provider to omit here — unlike `data: [DONE]`, the terminal event is
-	// the completion — so a stream that reaches this without one was cut short.
 	return currentUsage(), pump.end(scanner.Err(), sig.SawDone, sig.SawDone)
 }
 

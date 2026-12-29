@@ -430,3 +430,18 @@ func TestAgentRefreshR01PartialArguments(t *testing.T) {
 		})
 	}
 }
+func TestAgentRefreshMessagesStart(t *testing.T) {
+	for _, first := range []p.IRStreamDelta{p.DeltaText{Text: "ok"}, p.DeltaThinking{Text: "reason"}, p.DeltaToolCallStart{Index: 0, ID: "call_a", Name: "find"}} {
+		e := claude.NewStreamEncoder()
+		got := e.EncodeDeltas([]p.IRStreamDelta{first, p.DeltaMessageStart{ID: "late", Model: "private"}})
+		if len(got) < 2 || got[0].Event != "message_start" || got[1].Event != "content_block_start" {
+			t.Errorf("%T: missing start", first)
+			continue
+		}
+		for _, event := range got[1:] {
+			if event.Event == "message_start" {
+				t.Errorf("%T: duplicate start", first)
+			}
+		}
+	}
+}

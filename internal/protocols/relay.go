@@ -1,8 +1,6 @@
 package protocols
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -54,14 +52,8 @@ var ErrClientWrite = errors.New("downstream client write failure")
 // body.
 var maxIRResponseBytes int64 = 32 * 1024 * 1024
 
-// maxJSONLineBytes caps how large IRStreamRelayJSONLines's incomplete-line
-// buffer (lineBuf) may grow while waiting for a newline. Without this bound,
-// an upstream that sends bytes without ever emitting '\n' would grow lineBuf
-// without limit. Comparable to the SSE scanner's per-line buffer cap
-// (bufio.Scanner's 1 MiB max token size used elsewhere in this package). A
-// package var (not const) so tests can shrink it instead of sending a real
-// 1 MiB line.
-var maxJSONLineBytes = 1 * 1024 * 1024
+// Tests can shrink the Gemini line/event bound independently.
+var maxJSONLineBytes = 1 << 20
 
 // allowedUpstreamHeaders is the allowlist of upstream response headers that the
 // relay is permitted to forward to tenants. This uses an allowlist strategy:
@@ -395,6 +387,21 @@ func IRStreamRelay(
 	onFirstChunk func(),
 	onFinish func(rawReason string, sawToolCall, produced bool),
 ) (*IRUsage, error) {
+	return IRStreamRelayFor("", w, resp, decoder, encoder, buf, onFirstChunk, onFinish)
+}
+
+// IRStreamRelayFor restricts terminal detection to the provider's protocol.
+// An empty protocol retains IRStreamRelay's support for all SSE decoders.
+func IRStreamRelayFor(
+	protocol ProtocolID,
+	w ClientWriter,
+	resp *http.Response,
+	decoder StreamDecoder,
+	encoder StreamEncoder,
+	buf UpstreamBuffer,
+	onFirstChunk func(),
+	onFinish func(rawReason string, sawToolCall, produced bool),
+) (*IRUsage, error) {
 	defer func() { _ = resp.Body.Close() }()
 	// Watching the caller's connection is the caller's own job: it owns that
 	// connection, and doing it here would need the framework's request object
@@ -404,8 +411,14 @@ func IRStreamRelay(
 	// forward on every write and flush, rather than by this loop doing it per
 	// batch — so every path through this interface gets the same protection.
 
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	limit := 1 << 20
+	if protocol == ProtocolGemini {
+		limit = maxJSONLineBytes
+	}
+	scanner := NewSSEScanner(resp.Body, protocol, limit)
+	if buf != nil {
+		scanner.onLine = buf.AppendUpstream
+	}
 
 	var sig FinishSignals
 	// The emitter owns the deferred-header rule; see newSSEEmitter. It must be
@@ -413,13 +426,7 @@ func IRStreamRelay(
 	emit := newSSEEmitter(w, buf, onFirstChunk)
 
 	for scanner.Scan() {
-		line := scanner.Text()
-
-		if buf != nil {
-			buf.AppendUpstream(append([]byte(line), '\n'))
-		}
-
-		deltas, err := decoder.DecodeChunk(line + "\n")
+		deltas, err := decoder.DecodeChunk(string(scanner.Bytes()))
 		if err != nil {
 			continue
 		}
@@ -644,22 +651,8 @@ func IRNonStreamRelay(
 	return nil, nil
 }
 
-// IRStreamRelayJSONLines proxies a Gemini-style JSON Lines stream through IR.
-// Consistent with IRStreamRelay: an explicit in-stream upstream failure
-// (decoder.Finish returns an error) or a non-EOF read error is propagated as
-// an error, letting the caller rewrite the status code / skip
-// RecordSuccess.
-//
-// Like IRStreamRelay, the client-facing SSE response headers are DEFERRED
-// until the first encoded event is actually about to be written — see
-// IRStreamRelay's doc comment for the full rationale (pre-first-event
-// failover).
-//
-// onFirstChunk fires once, at that same first-event point (pass nil to
-// skip); used for TTFT measurement.
-// onFinish is called when the stream ends normally, with the raw finish
-// reason, whether a tool call was seen, and whether any content was produced
-// (pass nil to skip); used for finish_reason collection.
+// IRStreamRelayJSONLines accepts Gemini streams (including SSE data fields)
+// with the same bounds, deferred commit and finish rules as IRStreamRelay.
 func IRStreamRelayJSONLines(
 	w ClientWriter,
 	resp *http.Response,
@@ -669,151 +662,7 @@ func IRStreamRelayJSONLines(
 	onFirstChunk func(),
 	onFinish func(rawReason string, sawToolCall, produced bool),
 ) (*IRUsage, error) {
-	defer func() { _ = resp.Body.Close() }()
-	// Watching the caller's connection is the caller's own job: it owns that
-	// connection, and doing it here would need the framework's request object
-	// back. See WatchClientClose.
-	//
-	// A slow-reading client is bounded by the writer, which slides a deadline
-	// forward on every write and flush, rather than by this loop doing it per
-	// batch — so every path through this interface gets the same protection.
-
-	buf2 := make([]byte, 4096)
-	var lineBuf []byte
-	var rawReadErr error
-	var sig FinishSignals
-
-	// The emitter owns the deferred-header rule; see newSSEEmitter. It must be
-	// the only thing that touches the writer before the first event goes out.
-	emit := newSSEEmitter(w, buf, onFirstChunk)
-
-	for {
-		n, err := resp.Body.Read(buf2)
-		if n > 0 {
-			lineBuf = append(lineBuf, buf2[:n]...)
-			for {
-				idx := bytes.IndexByte(lineBuf, '\n')
-				if idx < 0 {
-					break
-				}
-				line := string(lineBuf[:idx])
-				lineBuf = lineBuf[idx+1:]
-
-				if buf != nil {
-					buf.AppendUpstream(append([]byte(line), '\n'))
-				}
-
-				deltas, decErr := decoder.DecodeChunk(line + "\n")
-				if decErr != nil {
-					continue
-				}
-
-				sig.Accumulate(deltas)
-				if werr := emit(encoder.EncodeDeltas(deltas)); werr != nil {
-					// Return immediately — do NOT fall through to the
-					// leftover-lineBuf / decoder.Finish blocks below.
-					// Those blocks assume a still-writable client: on a
-					// dead connection they would emit() again onto a
-					// broken writer and feed the still-unconsumed
-					// lineBuf tail (which may itself contain an embedded
-					// '\n', i.e. more than one line) to DecodeChunk as if
-					// it were a single line, corrupting decoder state for
-					// no benefit since nothing more can reach the client
-					// anyway. Mirrors IRStreamRelay's identical emit-failure
-					// handling in its own scan loop.
-					usage := encoder.Usage()
-					return &usage, fmt.Errorf("stream write failed: %w", werr)
-				}
-			}
-			// The loop above drains every complete line out of lineBuf;
-			// whatever remains is an incomplete tail still waiting for a
-			// newline. Cap it so an upstream that sends bytes without ever
-			// emitting '\n' can't grow lineBuf without bound.
-			if len(lineBuf) > maxJSONLineBytes {
-				rawReadErr = fmt.Errorf("upstream JSON-lines line exceeds %d bytes", maxJSONLineBytes)
-				break
-			}
-		}
-		if err != nil {
-			rawReadErr = err
-			break
-		}
-	}
-
-	// Leftover lineBuf: the upstream's last line may lack a trailing newline
-	// (observed with some Gemini streams that EOF directly); it must be
-	// decoded first so sig.SawDone can pick up finishReason before deciding
-	// whether the read error triggers a failure settlement.
-	if len(lineBuf) > 0 {
-		if buf != nil {
-			buf.AppendUpstream(lineBuf)
-		}
-		deltas, _ := decoder.DecodeChunk(string(lineBuf) + "\n")
-		sig.Accumulate(deltas)
-		if werr := emit(encoder.EncodeDeltas(deltas)); werr != nil {
-			usage := encoder.Usage()
-			return &usage, fmt.Errorf("stream write failed: %w", werr)
-		}
-	}
-
-	// Finish is called before judging the read error: the decoder may still
-	// have an internal buffer holding a termination signal.
-	deltas, finishErr := decoder.Finish()
-	sig.Accumulate(deltas)
-	if len(deltas) > 0 {
-		if werr := emit(encoder.EncodeDeltas(deltas)); werr != nil {
-			usage := encoder.Usage()
-			return &usage, fmt.Errorf("stream write failed: %w", werr)
-		}
-	}
-
-	// EOF is a normal end. When the client closes the connection only after
-	// the upstream SSE has finished, resp.Body.Read gets
-	// ctx.Err()=context.Canceled instead of io.EOF; as long as sawDone=true,
-	// the upstream has already finished emitting finish_reason normally, so
-	// this should settle as success. Any other non-EOF error is a genuine
-	// upstream interruption. The loop only breaks when Read returns an
-	// error (including io.EOF), so rawReadErr must be non-nil here. The
-	// exemption condition mirrors IRStreamRelay: sawDone + usage fully
-	// collected + error in the benign-trailing family.
-	var readErr error
-	//nolint:staticcheck // QF1001: kept as a positive "all three exemption
-	// conditions hold" grouping to match the doc comment above; a De Morgan'd
-	// form would obscure the exemption logic being described.
-	if !errors.Is(rawReadErr, io.EOF) && !(sig.SawDone && hasMeaningfulUsage(encoder.Usage()) && IsBenignPostDoneReadErr(rawReadErr)) {
-		readErr = fmt.Errorf("upstream JSON-lines read error: %w", rawReadErr)
-	}
-
-	// Mirrors IRStreamRelay: finishErr or readErr means the stream failed,
-	// so EncodeDone must not be called — otherwise the client would see a
-	// seemingly-complete termination frame, inconsistent with the server
-	// settling this as a 502. sig.SawDone is also required: a clean EOF
-	// before any DeltaDone must not be synthesized into a success
-	// terminator either — see errStreamTruncated's doc comment.
-	var terminalErr error
-	switch {
-	case readErr == nil && finishErr == nil && sig.SawDone:
-		if werr := emit(encoder.EncodeDone()); werr != nil {
-			usage := encoder.Usage()
-			return &usage, fmt.Errorf("stream write failed: %w", werr)
-		}
-		// Only notify the collection point when the stream ended normally
-		// (no finishErr / readErr); a failed stream leaves finish_reason
-		// unset.
-		if onFinish != nil {
-			onFinish(sig.Raw, sig.SawToolCall, sig.Produced)
-		}
-	case readErr != nil:
-		terminalErr = readErr
-	case finishErr != nil:
-		terminalErr = finishErr
-	default:
-		// readErr == nil && finishErr == nil && !sig.SawDone
-		terminalErr = errStreamTruncated
-	}
-
-	usage := encoder.Usage()
-	return &usage, terminalErr
+	return IRStreamRelayFor(ProtocolGemini, w, resp, decoder, encoder, buf, onFirstChunk, onFinish)
 }
 
 // ClientWriter is everything the relay helpers need in order to answer the

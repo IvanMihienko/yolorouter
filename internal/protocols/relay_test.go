@@ -14,6 +14,7 @@ import (
 	"github.com/yolorouter/yolorouter/internal/protocols/chat"
 	"github.com/yolorouter/yolorouter/internal/protocols/claude"
 	"github.com/yolorouter/yolorouter/internal/protocols/gemini"
+	"github.com/yolorouter/yolorouter/internal/protocols/responses"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -587,5 +588,40 @@ func TestIsBenignPostDoneReadErr_Whitelist(t *testing.T) {
 	for _, tc := range cases {
 		got := protocols.IsBenignPostDoneReadErr(tc.err)
 		assert.Equal(t, tc.benign, got, "err=%v", tc.err)
+	}
+}
+
+func TestIRStreamRelay_RefreshTerminalFrames(t *testing.T) {
+	for _, tc := range []struct {
+		kind   string
+		failed bool
+	}{
+		{"response.completed", false}, {"response.done", false}, {"response.incomplete", false},
+		{"response.failed", true}, {"error", true},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+			wire := `data:{"type":"response.output_text.delta","delta":"response.completed"}` + "\n\n" +
+				"event: " + tc.kind + "\r\n" + `data:{"type":"` + tc.kind + `",` + "\r\n" + `data:"response":{"id":"r"}}` + "\r\n\r\n"
+			tail := strings.NewReader("data:{\"type\":\"response.output_text.delta\",\"delta\":\"late\"}\n\n")
+			remaining := tail.Len()
+			resp := &http.Response{Body: io.NopCloser(io.MultiReader(strings.NewReader(wire), tail))}
+			finishes := 0
+			_, err := protocols.IRStreamRelay(protocols.NewGinClientWriter(c), resp, responses.NewStreamDecoder(), chat.NewStreamEncoder(), nil, nil, func(string, bool, bool) { finishes++ })
+			assert.Equal(t, remaining, tail.Len(), "read after terminal")
+			assert.Contains(t, w.Body.String(), `"content":"response.completed"`)
+			assert.NotContains(t, w.Body.String(), "late")
+			if tc.failed {
+				require.Error(t, err)
+				assert.Zero(t, finishes)
+				assert.NotContains(t, w.Body.String(), "[DONE]")
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, 1, finishes)
+				assert.Equal(t, 1, strings.Count(w.Body.String(), "data: [DONE]\n\n"))
+			}
+		})
 	}
 }
