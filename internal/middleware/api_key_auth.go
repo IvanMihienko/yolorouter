@@ -213,6 +213,9 @@ func logAuthRejectionForKey(c *gin.Context, db *gorm.DB, ingress protocols.Proto
 	var reqBody, reqHeaders []byte
 	if c.Request != nil {
 		reqBody = gateway.ReadAuditBodyCapped(c.Request.Body, authRejectionBodyCap)
+		if gateway.SensitiveInput(reqBody) {
+			reqBody = nil
+		}
 		// Record the (masked) request headers even for an
 		// auth-rejected request, mirroring gateway.Handle's own capture.
 		reqHeaders = gateway.SanitizeHeaders(c.Request.Header)

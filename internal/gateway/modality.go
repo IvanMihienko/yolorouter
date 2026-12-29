@@ -65,7 +65,8 @@ type Ingress struct {
 	// APIKeyID owns the request. A payload whose effects outlive the
 	// request — a task a caller will poll for later — needs the owner at
 	// admission; request-scoped modalities ignore it.
-	APIKeyID uint
+	APIKeyID           uint
+	MaxAttachmentBytes int64
 	// Capability is the resolved model-capability enforcement posture the
 	// request runs under (the site switches and the context-limit margin),
 	// two-level-resolved once at Handle entry alongside the other settings.
@@ -235,6 +236,11 @@ type Candidate struct {
 	// declaration would fill without moving the clear's evaluation point.
 	// Undeclared never strips.
 	DeclaredReasoning *bool
+	InputModalities   string
+	InputMIME         string
+	InlineOnly        bool
+	BlockURLFallback  bool
+	MaxInputBytes     int64
 
 	// Identity fields: which model, candidate, and provider destination
 	// this option is. Deliberately after the request-scoped knobs: a

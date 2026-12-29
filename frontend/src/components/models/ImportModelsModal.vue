@@ -714,6 +714,7 @@ const inputModalityOptions = computed<SelectOption[]>(() => [
   { label: t('models.inputModalityImage'), value: 'image' },
   { label: t('models.inputModalityAudio'), value: 'audio' },
   { label: t('models.inputModalityVideo'), value: 'video' },
+  { label: t('models.inputModalityFile'), value: 'file' },
 ])
 
 const outputModalityChoices = computed<SelectOption[]>(() => outputModalityOptions(t))
@@ -838,6 +839,7 @@ async function onProbe() {
     const result = await probeProviderModel(providerId, {
       provider_model_name: row.name,
       output_modalities: output,
+      native_inputs: true,
     })
     if (generation !== dialogGeneration || !props.show || providerId !== props.providerId) return
     applyProbeSuggestions(row, result)
@@ -1090,6 +1092,23 @@ function visionBarEntry(p: ProbeReport): ProbeBarEntry {
   return { label, icon: '?', tone: 'unknown', note: t('models.importProbeVisionUnknown') }
 }
 
+function mediaBarEntries(result: ProviderModelProbeResult): ProbeBarEntry[] {
+  const entries: ProbeBarEntry[] = []
+  for (const kind of ['audio', 'video', 'file'] as const) {
+    const input = result.inputs?.[kind]
+    if (!input) continue
+    const ok = input.status === 'supported'
+    const bad = input.status === 'unsupported'
+    entries.push({
+      label: t(`models.nativeInput_${kind}`),
+      icon: ok ? '✓' : bad ? '✗' : '?',
+      tone: ok ? 'ok' : bad ? 'bad' : 'unknown',
+      note: t(`models.nativeStatus_${input.status}`),
+    })
+  }
+  return entries
+}
+
 const probeBarEntries = computed<ProbeBarEntry[]>(() => {
   const st = selectedProbeState.value
   if (!st) return []
@@ -1099,6 +1118,7 @@ const probeBarEntries = computed<ProbeBarEntry[]>(() => {
     capabilityBarEntry(t('models.supportsStreaming'), r.streaming),
     capabilityBarEntry(t('models.supportsFunctionCalling'), r.function_calling),
     visionBarEntry(st.result.vision),
+    ...mediaBarEntries(st.result),
   ]
 })
 
@@ -1106,8 +1126,9 @@ const probeTotalMs = computed(() => {
   const st = selectedProbeState.value
   if (!st) return 0
   const r = st.result.report
+  const inputMs = Object.values(st.result.inputs ?? {}).reduce((sum, item) => sum + item.duration_ms, 0)
   const numericMs = typeof st.fingerprint === 'object' ? st.fingerprint.elapsed_ms : 0
-  return r.basic.duration_ms + r.streaming.duration_ms + r.function_calling.duration_ms + st.result.vision.duration_ms + numericMs
+  return r.basic.duration_ms + r.streaming.duration_ms + r.function_calling.duration_ms + st.result.vision.duration_ms + inputMs + numericMs
 })
 
 // The failing arms' refusals in the upstream's own words: the basic arm

@@ -21,6 +21,9 @@ type geminiContent struct {
 }
 
 type geminiPart struct {
+	InlineSnake  *geminiInlineData       `json:"inline_data,omitempty"`
+	FileData     *geminiFileData         `json:"fileData,omitempty"`
+	FileSnake    *geminiFileData         `json:"file_data,omitempty"`
 	Text         string                  `json:"text,omitempty"`
 	InlineData   *geminiInlineData       `json:"inlineData,omitempty"`
 	FunctionCall *geminiFunctionCall     `json:"functionCall,omitempty"`
@@ -28,9 +31,16 @@ type geminiPart struct {
 	Thought      *bool                   `json:"thought,omitempty"`
 }
 
+type geminiFileData struct {
+	FileURI   string `json:"fileUri"`
+	FileSnake string `json:"file_uri"`
+	MimeType  string `json:"mimeType"`
+	MimeSnake string `json:"mime_type"`
+}
 type geminiInlineData struct {
-	MimeType string `json:"mimeType"`
-	Data     string `json:"data"`
+	MimeSnake string `json:"mime_type,omitempty"`
+	MimeType  string `json:"mimeType"`
+	Data      string `json:"data"`
 }
 
 type geminiFunctionCall struct {

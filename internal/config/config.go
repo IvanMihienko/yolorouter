@@ -40,6 +40,24 @@ type ServerConfig struct {
 	ExternalURL string `yaml:"external_url"`
 }
 
+// InputPolicy describes a particular mapping, not every provider of its alias.
+type InputPolicy struct {
+	Modalities []string `yaml:"modalities,omitempty"`
+	MaxBytes   int64    `yaml:"max_bytes,omitempty"`
+	MIME       []string `yaml:"mime,omitempty"`
+	InlineOnly bool     `yaml:"inline_only,omitempty"`
+	// Only enable for a mapping known to accept the original remote references.
+	AllowURLFallback bool `yaml:"allow_url_fallback,omitempty"`
+}
+
+func (g GatewayConfig) InputFor(id uint) (InputPolicy, bool) {
+	if g.CandidateInputs == nil {
+		return InputPolicy{}, false
+	}
+	policy, ok := (*g.CandidateInputs)[id]
+	return policy, ok
+}
+
 // GatewayConfig holds gateway (upstream relay) timeouts. All fields default
 // to the idle-keepalive values when the `gateway` block is absent, so an
 // upgrade without config changes picks up the new model automatically.
@@ -52,8 +70,12 @@ type ServerConfig struct {
 // candidate failover and bound a diagnostic read, not to shape steady-state
 // traffic, so there is no deployment-specific value worth tuning.
 type GatewayConfig struct {
-	ConnectTimeout time.Duration `yaml:"connect_timeout"`
-	HeaderTimeout  time.Duration `yaml:"header_timeout"`
+	// Native input limits: zero keeps the existing wire limit (20 MiB).
+	MaxRequestBytes    int64                 `yaml:"max_request_bytes,omitempty"`
+	MaxAttachmentBytes int64                 `yaml:"max_attachment_bytes,omitempty"`
+	CandidateInputs    *map[uint]InputPolicy `yaml:"candidate_inputs,omitempty"`
+	ConnectTimeout     time.Duration         `yaml:"connect_timeout"`
+	HeaderTimeout      time.Duration         `yaml:"header_timeout"`
 	// FirstByteTimeout bounds the wait from response header received to the
 	// first body chunk. Reasoning models often flush a 200 header and then
 	// silently think for minutes before emitting the first token; transport
@@ -675,6 +697,23 @@ func validate(cfg *Config) error {
 	}
 	if err := validateGitHubRepo(cfg.Update.GitHubRepo); err != nil {
 		return fmt.Errorf("update.github_repo: %w", err)
+	}
+	if cfg.Gateway.MaxRequestBytes < 0 || cfg.Gateway.MaxAttachmentBytes < 0 {
+		return fmt.Errorf("gateway: negative input limit")
+	}
+	if cfg.Gateway.CandidateInputs != nil {
+		for id, p := range *cfg.Gateway.CandidateInputs {
+			if id == 0 || p.MaxBytes < 0 {
+				return fmt.Errorf("gateway: invalid candidate input policy")
+			}
+			for _, kind := range p.Modalities {
+				switch kind {
+				case "text", "image", "audio", "video", "file":
+				default:
+					return fmt.Errorf("gateway: invalid candidate input modality")
+				}
+			}
+		}
 	}
 	if err := validateGatewayTimeouts(&cfg.Gateway); err != nil {
 		return err

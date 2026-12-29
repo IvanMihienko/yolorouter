@@ -175,11 +175,8 @@ func decodeResponsesInput(input json.RawMessage) ([]protocols.IRMessage, string,
 			})
 
 		case item.Role == "user":
-			text := extractTextFromResponsesContent(item.Content)
-			messages = append(messages, protocols.IRMessage{
-				Role:    protocols.RoleUser,
-				Content: []protocols.IRContentBlock{protocols.BlockText{Text: text}},
-			})
+			content := decodeUserParts(item.Content)
+			messages = append(messages, protocols.IRMessage{Role: protocols.RoleUser, Content: content})
 
 		case item.Role == "assistant":
 			text := extractTextFromResponsesContent(item.Content)
@@ -950,3 +947,28 @@ func (e *StreamEncoder) makeEvent(eventType string, data map[string]interface{})
 func generateResponsesResponseID() string { return "resp_" + protocols.RandomString(32) }
 func generateResponsesItemID() string     { return "rs_" + protocols.RandomString(24) }
 func generateResponsesMessageID() string  { return "msg_" + protocols.RandomString(24) }
+
+// Do not collapse a list containing files to just its text fragments.
+func decodeUserParts(raw json.RawMessage) []protocols.IRContentBlock {
+	var parts []map[string]any
+	if jsonValueKind(raw) == '[' && json.Unmarshal(raw, &parts) == nil {
+		var blocks []protocols.IRContentBlock
+		hasMedia := false
+		for _, part := range parts {
+			if m, ok := protocols.InputPart(protocols.ProtocolResponses, part); ok {
+				hasMedia = true
+				if m.Kind == "image" {
+					blocks = append(blocks, protocols.BlockImage{MediaType: m.MIME, Data: m.Data, IsURL: m.URL})
+				} else {
+					blocks = append(blocks, m)
+				}
+			} else if text, ok := part["text"].(string); ok {
+				blocks = append(blocks, protocols.BlockText{Text: text})
+			}
+		}
+		if hasMedia {
+			return blocks
+		}
+	}
+	return []protocols.IRContentBlock{protocols.BlockText{Text: extractTextFromResponsesContent(raw)}}
+}

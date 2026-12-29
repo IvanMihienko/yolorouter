@@ -223,7 +223,7 @@ describe('ModelEditModal capability metadata — mount (TC-08 / TC-14)', () => {
     const values = (selectControl('model-edit__input-modalities').props('options') as { value: string }[]).map(
       (o) => o.value,
     )
-    expect(values).toEqual(['text', 'image', 'audio', 'video'])
+    expect(values).toEqual(['text', 'image', 'audio', 'video', 'file'])
   })
 
   it('renders a legacy all-undeclared model with blank inputs and Undeclared selects (TC-14)', async () => {

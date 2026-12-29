@@ -699,7 +699,7 @@ func newWithDistFS(distFS fs.FS, deps Deps) (*gin.Engine, error) {
 	scoped.GET("/playground/keys", handler.GetPlaygroundKeys(playgroundSvc))
 	scoped.GET("/playground/models", handler.GetPlaygroundModels(modelSvc, playgroundSvc))
 
-	v1 := gatewayGroup(r, "/v1", bodiesDir, db)
+	v1 := gatewayGroup(r, "/v1", bodiesDir, db, gatewayCfg.MaxRequestBytes)
 	v1.POST("/chat/completions", gateway.PostChatCompletions(relaySvc))
 	v1.POST("/messages", gateway.PostChatCompletions(relaySvc))
 	v1.POST("/responses", gateway.PostChatCompletions(relaySvc))
@@ -757,7 +757,7 @@ func newWithDistFS(distFS fs.FS, deps Deps) (*gin.Engine, error) {
 	// handler strips the leading "/" gin includes in a catch-all value.
 	v1.GET("/models/*model", gateway.RetrieveModel(store))
 
-	v1beta := gatewayGroup(r, "/v1beta", bodiesDir, db)
+	v1beta := gatewayGroup(r, "/v1beta", bodiesDir, db, gatewayCfg.MaxRequestBytes)
 	// :modelaction captures the whole "{model}:{action}" path segment (a
 	// gin path parameter matches everything up to the next "/", colon
 	// included); gateway.parseGeminiPath does the actual model/action split
@@ -785,8 +785,11 @@ func newWithDistFS(distFS fs.FS, deps Deps) (*gin.Engine, error) {
 // admin session cookie), and the bodies-dir stash. Factored out so the two
 // gateway namespaces (/v1 and /v1beta) can't drift onto different
 // middleware chains as more ingress routes are added.
-func gatewayGroup(r *gin.Engine, relativePath, bodiesDir string, db *gorm.DB) *gin.RouterGroup {
-	g := r.Group(relativePath, middleware.BodySizeLimit(20<<20), middleware.APIKeyAuth(db))
+func gatewayGroup(r *gin.Engine, relativePath, bodiesDir string, db *gorm.DB, maxBytes int64) *gin.RouterGroup {
+	if maxBytes <= 0 {
+		maxBytes = 20 << 20
+	}
+	g := r.Group(relativePath, middleware.BodySizeLimit(maxBytes), middleware.APIKeyAuth(db))
 	// Stash the absolute bodies dir on the request context so the
 	// gateway package (which cannot import app config without a cycle) can
 	// resolve where to append its stream capture file via

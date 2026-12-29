@@ -125,6 +125,7 @@ type Model struct {
 	// clear reads the value stamped on each landing candidate; undeclared
 	// never refuses and never strips.
 	SupportsReasoning *bool
+	InputModalities   string
 	OutputModalities  string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -866,4 +867,14 @@ func MarshalImagePricingTiers(t *ImagePricingTiers) (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// InputModalityList returns only explicit model declarations. An unknown
+// capability must not become a claim about a specific provider.
+func (m Model) InputModalityList() []string {
+	var ids []string
+	if m.InputModalities == "" || json.Unmarshal([]byte(m.InputModalities), &ids) != nil {
+		return nil
+	}
+	return ids
 }

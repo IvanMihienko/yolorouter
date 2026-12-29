@@ -733,6 +733,7 @@ describe('ImportModelsModal single-model probe (TC-16)', () => {
     expect(probeProviderModelMock).toHaveBeenCalledWith(3, {
       provider_model_name: 'text-embed-3',
       output_modalities: ['text'],
+      native_inputs: true,
     })
     resolveProbe(probeResult())
     await vi.waitFor(() => expect(body().textContent).toContain(en.models.importProbeReportTitle))
@@ -1026,6 +1027,7 @@ describe('ImportModelsModal batch probe (TC-17)', () => {
     probeProviderModelMock.mockResolvedValue(probeResult())
     bulkProbeButton().click()
     await vi.waitFor(() => expect(probeProviderModelMock).toHaveBeenCalledTimes(5))
+    for (const [, request] of probeProviderModelMock.mock.calls) expect(request.native_inputs).toBeUndefined()
     expect(fingerprintMock).not.toHaveBeenCalled()
   })
 

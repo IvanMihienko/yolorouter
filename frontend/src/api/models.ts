@@ -1,5 +1,5 @@
 import { apiFetch } from './client'
-import { CANDIDATE_PROBE_BUDGET_MS, PROVIDER_MODEL_PROBE_BUDGET_MS } from './probeBudget'
+import { CANDIDATE_PROBE_BUDGET_MS, PROVIDER_MODEL_PROBE_BUDGET_MS, SERVER_PROBE_BUDGET_MS } from './probeBudget'
 
 export interface ModelCandidate {
   id: number
@@ -636,6 +636,7 @@ export function postBulkPrice(payload: BulkPricePayload): Promise<BulkPriceResul
 export interface ProviderModelProbeResult {
   report: CandidateTestReport
   vision: ProbeReport
+  inputs?: Partial<Record<'audio' | 'video' | 'file', { status: string; duration_ms: number }>>
 }
 
 export interface ProviderModelFingerprint {
@@ -719,15 +720,16 @@ export async function fingerprintProviderModel(
 // the images endpoint, not chat).
 export function probeProviderModel(
   providerId: number,
-  input: { provider_model_name: string; output_modalities?: string[] },
+  input: { provider_model_name: string; output_modalities?: string[]; native_inputs?: boolean },
 ): Promise<ProviderModelProbeResult> {
   return apiFetch(`/api/admin/providers/${providerId}/models/probe`, {
     method: 'POST',
     body: compactBody({
       provider_model_name: input.provider_model_name,
       output_modalities: input.output_modalities,
+      native_inputs: input.native_inputs,
     }),
-    timeoutMs: PROVIDER_MODEL_PROBE_BUDGET_MS,
+    timeoutMs: PROVIDER_MODEL_PROBE_BUDGET_MS + (input.native_inputs ? 3 * SERVER_PROBE_BUDGET_MS : 0),
   })
 }
 

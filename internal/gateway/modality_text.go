@@ -92,7 +92,15 @@ func (textModality) Admit(_ context.Context, in Ingress) (Payload, *Rejection) {
 		}
 	}
 
-	return &textPayload{ingress: in.Protocol, body: in.Body, meta: meta, path: in.Path, capability: in.Capability}, nil
+	inputs, err := scanInput(in.Protocol, in.Body, in.MaxAttachmentBytes)
+	if err != nil {
+		status := 400
+		if err == errInputLimit {
+			status = 413
+		}
+		return nil, &Rejection{Status: status, ErrorType: errTypeInvalidRequest, Message: err.Error(), FailReason: "invalid_input: " + err.Error(), Fault: fact.FaultClient}
+	}
+	return &textPayload{inputs: inputs, ingress: in.Protocol, body: in.Body, meta: meta, path: in.Path, capability: in.Capability}, nil
 }
 
 // textPayload is one text request.
@@ -103,6 +111,7 @@ func (textModality) Admit(_ context.Context, in Ingress) (Payload, *Rejection) {
 // and log for itself, and the eight entry points that each did exactly that
 // are what this is replacing.
 type textPayload struct {
+	inputs  inputManifest
 	ingress protocols.ProtocolID
 	body    []byte
 	meta    *ingressMeta
@@ -149,21 +158,8 @@ func (p *textPayload) EstimateCost(PricingView) CostEstimate {
 	return CostEstimate{Known: false, Unit: fact.UnitToken}
 }
 
-// Supports accepts every candidate the kernel offers.
-//
-// Text has no per-candidate requirement the kernel does not already enforce:
-// the protocol is negotiated for whichever provider is chosen, and a provider
-// that cannot speak one is served through the intermediate representation
-// instead, so there is no candidate a text request cannot be sent to.
-//
-// This is not the same as saying every candidate can serve it well. A request
-// carrying tools sent to a candidate whose provider does not support function
-// calling will fail upstream and fail over — which is today's behaviour, and
-// changing it is a change to what the gateway does, not to how it is
-// structured.
-func (p *textPayload) Supports(Candidate) CandidateVerdict {
-	return CandidateVerdict{OK: true}
-}
+// Supports rejects unrepresentable media before key rotation or dispatch.
+func (p *textPayload) Supports(c Candidate) CandidateVerdict { return p.inputs.supports(c) }
 
 // PrepareUpstream builds the body and path for one candidate.
 //
@@ -172,6 +168,9 @@ func (p *textPayload) Supports(Candidate) CandidateVerdict {
 // over these bytes afterwards. Rewriting is a capability that applies to every
 // modality, so a modality that ran them itself would be one that could forget.
 func (p *textPayload) PrepareUpstream(cand Candidate) (*UpstreamCall, error) {
+	if v := p.Supports(cand); !v.OK {
+		return nil, fmt.Errorf("%s", v.Reason)
+	}
 	egress := codecsFor(cand.EgressProtocol)
 
 	var out []byte
@@ -250,6 +249,9 @@ func (p *textPayload) PrepareUpstream(cand Candidate) (*UpstreamCall, error) {
 		path = strings.Replace(path, ":generateContent", ":streamGenerateContent?alt=sse", 1)
 	}
 
+	if len(p.inputs) > 0 && !p.inputs.matches(cand.EgressProtocol, out) {
+		return nil, fmt.Errorf("attachment integrity check failed")
+	}
 	p.cand = cand
 	return &UpstreamCall{
 		Path:        path,
@@ -288,9 +290,11 @@ func (p *textPayload) FinalizeUsage(d fact.Delivery) *fact.UsageReported {
 	return d.Usage
 }
 
-// LogPolicy keeps all four bodies. They are JSON, they are what a protocol
-// conversion bug has to be diagnosed from, and this table exists to hold them.
+// Never capture media requests or replies (including streamed replies).
 func (p *textPayload) LogPolicy() LogPolicy {
+	if len(p.inputs) > 0 {
+		return LogPolicy{}
+	}
 	return LogPolicy{Store: map[BodyKind]BodyStorage{
 		BodyClientRequest:    BodyStoredRaw,
 		BodyUpstreamRequest:  BodyStoredRaw,
@@ -299,13 +303,11 @@ func (p *textPayload) LogPolicy() LogPolicy {
 	}}
 }
 
-// SanitizeForLog returns the bytes as they are.
-//
-// Text is the one modality for which that is safe, and saying so explicitly is
-// the point of the method: the modalities that follow carry audio and image
-// data that must never be stored as characters, and they cannot rely on the
-// logger to know that.
+// SanitizeForLog also protects direct callers outside the capture path.
 func (p *textPayload) SanitizeForLog(_ BodyKind, _ string, body []byte) string {
+	if len(p.inputs) > 0 {
+		return ""
+	}
 	return string(body)
 }
 

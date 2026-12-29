@@ -139,6 +139,7 @@ func GetProviderCandidates(svc *modeladmin.ModelService, queue *modeladmin.Probe
 // modality list is transport-capped here like the import's is; the
 // vocabulary (unknown ids, duplicates) is the service's to validate.
 type probeProviderModelRequest struct {
+	NativeInputs      bool     `json:"native_inputs"`
 	ProviderModelName string   `json:"provider_model_name" binding:"required,max=200"`
 	OutputModalities  []string `json:"output_modalities" binding:"omitempty,max=32,dive,max=32"`
 }
@@ -159,7 +160,7 @@ func PostProviderModelProbe(svc *modeladmin.ModelService) gin.HandlerFunc {
 		if !bindJSON(c, &req) {
 			return
 		}
-		result, err := svc.ProbeProviderModel(c.Request.Context(), providerID, req.ProviderModelName, req.OutputModalities)
+		result, err := svc.ProbeProviderModelWithInputs(c.Request.Context(), providerID, req.ProviderModelName, req.OutputModalities, req.NativeInputs)
 		if err != nil {
 			writeServiceError(c, err)
 			return

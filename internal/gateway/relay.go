@@ -504,6 +504,18 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 			ingressVerdict.FailReason(), fact.FaultGateway, start)
 		return
 	}
+	hadAttachments := false
+	if rewritten && rc.isChatEndpoint {
+		original, e := scanInput(ingress, body, s.gateway.MaxAttachmentBytes)
+		hadAttachments = len(original) > 0
+		// Preserve the explicitly configured legacy vision-only fallback. Mixed
+		// requests and any new modality must survive every rewrite unchanged.
+		visionOnly := rc.settings.VisionFallbackModel != "" && original.onlyImages()
+		if e != nil || hadAttachments && !visionOnly && !original.matches(ingress, admitBody) {
+			s.rejectRequest(c, rc, 400, errTypeInvalidRequest, "input rewrite would change an attachment", "invalid_media_rewrite", fact.FaultClient, start)
+			return
+		}
+	}
 	if rewritten {
 		// Recorded separately from the caller's verbatim body: the audit row
 		// has to be able to show both what arrived and what was carried
@@ -525,11 +537,12 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 		return
 	}
 	payload, rej := modality.Admit(requestCtx, Ingress{
-		Protocol:    ingress,
-		Path:        c.Request.URL.Path,
-		ContentType: c.GetHeader("Content-Type"),
-		Body:        admitBody,
-		APIKeyID:    rc.apiKeyID,
+		Protocol:           ingress,
+		Path:               c.Request.URL.Path,
+		ContentType:        c.GetHeader("Content-Type"),
+		Body:               admitBody,
+		MaxAttachmentBytes: s.gateway.MaxAttachmentBytes,
+		APIKeyID:           rc.apiKeyID,
 		// The resolved enforcement posture rides the ingress because
 		// admission is the one moment every modality passes through; a
 		// modality that enforces nothing ignores it.
@@ -542,12 +555,18 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	// Wrapped before anything calls it: the wrapper is what holds the call
 	// order and reconciles what a modality claims against what actually went
 	// out to the caller.
+	if text, ok := payload.(*textPayload); ok {
+		rc.nativeInput = text.inputs
+	}
 	adm := admitted{payload: newOrderedPayload(payload, rc.requestID), limits: modality.Limits()}
 	// The payload's policy for its own bodies is read once, here, so the
 	// record path can enforce it without holding the payload for two more
 	// calls. Settled requests only: a refusal above leaves nil, which the
 	// policy applier reads as "keep the kernel's own view".
 	rc.payloadLog = admitBodyLog(adm.payload, c.GetHeader("Content-Type"))
+	if hadAttachments {
+		rc.payloadLog.policy = LogPolicy{}
+	}
 	// A modality that declared a total budget narrows the request deadline to
 	// it. The declaration is a real cap, not advice: everything downstream —
 	// per-attempt budgets, the request context the DB reads run on — derives
@@ -617,6 +636,7 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	// reasoning configuration must be stripped. Nil rides through as
 	// undeclared and the clear stands down.
 	rc.declaredReasoning = m.SupportsReasoning
+	rc.declaredInputs = m.InputModalityList()
 
 	// The model must declare the output modality this endpoint serves. The
 	// vocabulary is the modality's own id, so the gate stays generic: a new
@@ -1102,6 +1122,19 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 			// way: a model-row fact every offer carries, which the egress
 			// reasoning clear reads per landing.
 			DeclaredReasoning: rc.declaredReasoning,
+			InputModalities:   strings.Join(rc.declaredInputs, ","),
+			// A previous dispatch does not establish that its references
+			// are accessible to another provider. Inline bytes are portable.
+			BlockURLFallback: rc.attemptsSpent > 0 && len(rc.nativeInput) > 0,
+		}
+		if policy, ok := s.gateway.InputFor(cand.ID); ok {
+			if len(policy.Modalities) > 0 {
+				offer.InputModalities = strings.Join(policy.Modalities, ",")
+			}
+			offer.MaxInputBytes = policy.MaxBytes
+			offer.InputMIME = strings.Join(policy.MIME, ",")
+			offer.InlineOnly = policy.InlineOnly
+			offer.BlockURLFallback = offer.BlockURLFallback && !policy.AllowURLFallback
 		}
 		if v := adm.payload.Supports(offer); !v.OK {
 			// A refusal the modality marked as its own is counted and
@@ -1122,6 +1155,12 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 		// key attempt below reuses the same bytes.
 		call, err := adm.payload.PrepareUpstream(offer)
 		if err != nil {
+			if len(rc.nativeInput) > 0 {
+				rc.localRefusal = "incompatible attachment conversion"
+				rc.payloadRefusals++
+				skipCandidate(cand, provider, AttemptBadStatus, rc.localRefusal)
+				continue
+			}
 			skipCandidate(cand, provider, AttemptBadStatus, "build request: "+err.Error())
 			continue // build failure -> skip candidate, nothing sent yet
 		}
@@ -1173,6 +1212,12 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 		// cursor advances per walk: consuming a turn for a candidate that
 		// then never reaches its keys would skew consecutive real dispatches
 		// onto the same key.
+		if len(rc.nativeInput) > 0 && !rc.nativeInput.matches(egress.Protocol, outBody) {
+			rc.localRefusal = "attachment lost during egress rewrite"
+			rc.payloadRefusals++
+			skipCandidate(cand, provider, AttemptBadStatus, rc.localRefusal)
+			continue
+		}
 		enabled = s.st().Keys().walkOrder(provider.ID, enabled)
 		attemptsBefore := rc.attemptsSpent
 		if s.tryKeys(c, rc, adm, enabled, plain, egress, outBody, url, call, start) == outcomeDone {
@@ -1958,7 +2003,13 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 	// repaired body. What they report folds with what the observers
 	// reported: one verdict, however many mouths spoke.
 	repaired, offered := s.rewriteAfterFailure(ctx, rc, egress.Protocol, outBody, up)
-	observed = decision.Combine(observed, offered)
+	// A repair bypasses the normal egress pipeline. If it loses or
+	// changes media, discard both the replacement and its retry proposal.
+	if repaired != nil && len(rc.nativeInput) != 0 && !rc.nativeInput.matches(egress.Protocol, repaired) {
+		repaired = nil
+	} else {
+		observed = decision.Combine(observed, offered)
+	}
 
 	d := foldUpstreamDecision(observed, statusCode, repaired != nil, repairAllowed)
 
@@ -2085,17 +2136,17 @@ func (s *Service) allCandidatesFailed(c *gin.Context, rc *Exchange, start time.T
 	// request, an unmarked payload refusal — leaves the counts unequal, and
 	// that case keeps the 502 below.
 	//
-	// The mark only ever rides a video refusal today, and a video request's
-	// ingress speaks the OpenAI-shaped envelope, so the body carries the
-	// stable code in the envelope's code slot — the one structural place a
-	// dashboard can group this answer by, and the same shape the video
-	// surface's business refusals already write — while the message keeps
-	// the dialect's request-id convention every local OpenAI-shaped error
-	// follows.
+	// Preserve the stable code on the OpenAI surface. Other dialects
+	// have their own error envelopes and request ID conventions.
 	if rc.localRefusal != "" && rc.attemptsSpent == 0 &&
 		rc.payloadRefusals == rc.candidatesWalked {
-		message := protocols.AppendRequestID(
-			"no enabled route for this model supports the request: "+rc.localRefusal, rc.requestID)
+		message := "no enabled route for this model supports the request: " + rc.localRefusal
+		if rc.ingress == protocols.ProtocolGemini || rc.ingress == protocols.ProtocolClaude {
+			s.rejectRequest(c, rc, http.StatusBadRequest, errTypeInvalidRequest, message,
+				failNoRouteSupportsRequest, fact.FaultGateway, start)
+			return
+		}
+		message = protocols.AppendRequestID(message, rc.requestID)
 		body, _ := json.Marshal(map[string]any{"error": map[string]string{
 			"message": message, "type": errTypeInvalidRequest, "code": failNoRouteSupportsRequest,
 		}})

@@ -61,6 +61,8 @@ type Exchange struct {
 	// undeclared, and the clear stands down, the same leniency the entry
 	// refusals take for an undeclared capability.
 	declaredReasoning *bool
+	declaredInputs    []string
+	nativeInput       inputManifest
 	// settings is every settings-dependent value this request uses — the
 	// compression switch, the custom system prompt, the vision-fallback
 	// configuration — two-level-resolved once at entry: a per-key override

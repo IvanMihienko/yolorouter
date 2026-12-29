@@ -37,6 +37,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	path := r.URL.Path
+	if path == "/lab/observed" && r.Method == "GET" {
+		send(obj{"count": observed.Load()})
+		return
+	}
 	if path == "/healthz" {
 		send(obj{"status": "ok", "service": "lab-mock"})
 		return
@@ -54,9 +58,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		Stream   bool              `json:"stream"`
 		Max      int               `json:"max_tokens"`
 		Tools    []json.RawMessage `json:"tools"`
-		Messages []struct {
-			Content any `json:"content"`
-		} `json:"messages"`
+		Messages []chatTurn        `json:"messages"`
 	}
 	if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in) != nil {
 		http.Error(w, "expected JSON POST", 400)
@@ -85,7 +87,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	text := "PONG"
 	if len(in.Messages) > 0 {
 		if _, ok := in.Messages[0].Content.([]any); ok {
-			text = "red"
+			text = fixtureAnswer(in.Messages)
+		}
+	}
+	// Count even empty or text-only requests: a lost attachment must not
+	// make a dispatch invisible to negative tests.
+	if model == "lab-observe" {
+		observed.Add(1)
+		if n := len(in.Messages); n > 0 {
+			if _, ok := in.Messages[n-1].Content.([]any); ok {
+				text = wireEvidence(in.Messages)
+			}
 		}
 	}
 	if numeric {

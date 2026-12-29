@@ -27,6 +27,9 @@ func (RequestEncoder) SetupRequest(req *http.Request, apiKey string) {
 }
 
 func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, error) {
+	if err := protocols.ValidateMediaEncoding(ir, protocols.ProtocolResponses); err != nil {
+		return nil, err
+	}
 	if ir == nil {
 		return nil, fmt.Errorf("nil IR request")
 	}
@@ -178,6 +181,8 @@ func encodeContentParts(role string, blocks []protocols.IRContentBlock) []map[st
 				"type": partType,
 				"text": v.Text,
 			})
+		case protocols.BlockMedia:
+			parts = append(parts, v.WirePart(protocols.ProtocolResponses))
 		case protocols.BlockImage:
 			url := v.Data
 			if !v.IsURL {
