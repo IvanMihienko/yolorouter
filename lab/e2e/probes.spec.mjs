@@ -22,7 +22,10 @@ test('single probe shows both live rounds before the terminal result', async ({ 
   await expect(bars).toHaveCount(2)
   await expect(report.locator('.sample-card')).toHaveCount(6)
   await expect(report.locator('.segment.is-running').first()).toBeVisible()
-  await expect(report.locator('.import-detail__probe-report__icon--ok')).toHaveCount(4)
+  await expect(report.locator('.import-detail__probe-report__icon--ok')).toHaveCount(7)
+  for (const label of ['Audio input', 'Video input', 'File input']) {
+    await expect(report.locator('.import-detail__probe-report__entry').filter({ hasText: label })).toContainText('Confirmed')
+  }
   await expect(bars.first()).toHaveAttribute('aria-valuenow', '3')
   await expect(bars.last().locator('.is-running').first()).toBeVisible()
   await expect(bars.last()).toHaveAttribute('aria-valuenow', '3')

@@ -37,6 +37,10 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	path := r.URL.Path
+	if path == "/lab/observed" && r.Method == "GET" {
+		send(obj{"count": observed.Load()})
+		return
+	}
 	if path == "/healthz" {
 		send(obj{"status": "ok", "service": "lab-mock"})
 		return
@@ -54,9 +58,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 		Stream   bool              `json:"stream"`
 		Max      int               `json:"max_tokens"`
 		Tools    []json.RawMessage `json:"tools"`
-		Messages []struct {
-			Content any `json:"content"`
-		} `json:"messages"`
+		Messages []chatTurn        `json:"messages"`
 	}
 	if r.Method != "POST" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&in) != nil {
 		http.Error(w, "expected JSON POST", 400)
@@ -85,7 +87,13 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	text := "PONG"
 	if len(in.Messages) > 0 {
 		if _, ok := in.Messages[0].Content.([]any); ok {
-			text = "red"
+			text = fixtureAnswer(in.Messages)
+		}
+	}
+	if model == "lab-observe" && len(in.Messages) > 0 {
+		if _, ok := in.Messages[len(in.Messages)-1].Content.([]any); ok {
+			observed.Add(1)
+			text = wireEvidence(in.Messages)
 		}
 	}
 	if numeric {
