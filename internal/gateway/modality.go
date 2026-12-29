@@ -239,6 +239,7 @@ type Candidate struct {
 	InputModalities   string
 	InputMIME         string
 	InlineOnly        bool
+	BlockURLFallback  bool
 	MaxInputBytes     int64
 
 	// Identity fields: which model, candidate, and provider destination

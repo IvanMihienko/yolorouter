@@ -156,6 +156,7 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 	}
 	return out, nil
 }
+
 func (list inputManifest) onlyImages() bool {
 	for _, d := range list {
 		if d.media.Kind != "image" {
@@ -188,6 +189,9 @@ func (list inputManifest) supports(c Candidate) CandidateVerdict {
 		}
 		if len(c.InputModalities) > 0 && !slices.Contains(strings.Split(c.InputModalities, ","), m.Kind) {
 			return refuse("not declared by this route")
+		}
+		if c.BlockURLFallback && m.URL {
+			return refuse("URL portability not confirmed for fallback")
 		}
 		if c.InlineOnly && m.URL {
 			return refuse("inline data required")

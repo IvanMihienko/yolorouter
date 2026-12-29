@@ -1123,6 +1123,9 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 			// reasoning clear reads per landing.
 			DeclaredReasoning: rc.declaredReasoning,
 			InputModalities:   strings.Join(rc.declaredInputs, ","),
+			// A previous dispatch does not establish that its references
+			// are accessible to another provider. Inline bytes are portable.
+			BlockURLFallback: rc.attemptsSpent > 0 && len(rc.nativeInput) > 0,
 		}
 		if policy, ok := s.gateway.InputFor(cand.ID); ok {
 			if len(policy.Modalities) > 0 {
@@ -1131,6 +1134,7 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 			offer.MaxInputBytes = policy.MaxBytes
 			offer.InputMIME = strings.Join(policy.MIME, ",")
 			offer.InlineOnly = policy.InlineOnly
+			offer.BlockURLFallback = offer.BlockURLFallback && !policy.AllowURLFallback
 		}
 		if v := adm.payload.Supports(offer); !v.OK {
 			// A refusal the modality marked as its own is counted and
@@ -1999,7 +2003,13 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 	// repaired body. What they report folds with what the observers
 	// reported: one verdict, however many mouths spoke.
 	repaired, offered := s.rewriteAfterFailure(ctx, rc, egress.Protocol, outBody, up)
-	observed = decision.Combine(observed, offered)
+	// A repair bypasses the normal egress pipeline. If it loses or
+	// changes media, discard both the replacement and its retry proposal.
+	if repaired != nil && len(rc.nativeInput) != 0 && !rc.nativeInput.matches(egress.Protocol, repaired) {
+		repaired = nil
+	} else {
+		observed = decision.Combine(observed, offered)
+	}
 
 	d := foldUpstreamDecision(observed, statusCode, repaired != nil, repairAllowed)
 
@@ -2126,17 +2136,17 @@ func (s *Service) allCandidatesFailed(c *gin.Context, rc *Exchange, start time.T
 	// request, an unmarked payload refusal — leaves the counts unequal, and
 	// that case keeps the 502 below.
 	//
-	// The mark only ever rides a video refusal today, and a video request's
-	// ingress speaks the OpenAI-shaped envelope, so the body carries the
-	// stable code in the envelope's code slot — the one structural place a
-	// dashboard can group this answer by, and the same shape the video
-	// surface's business refusals already write — while the message keeps
-	// the dialect's request-id convention every local OpenAI-shaped error
-	// follows.
+	// Preserve the stable code on the OpenAI surface. Other dialects
+	// have their own error envelopes and request ID conventions.
 	if rc.localRefusal != "" && rc.attemptsSpent == 0 &&
 		rc.payloadRefusals == rc.candidatesWalked {
-		message := protocols.AppendRequestID(
-			"no enabled route for this model supports the request: "+rc.localRefusal, rc.requestID)
+		message := "no enabled route for this model supports the request: " + rc.localRefusal
+		if rc.ingress == protocols.ProtocolGemini || rc.ingress == protocols.ProtocolClaude {
+			s.rejectRequest(c, rc, http.StatusBadRequest, errTypeInvalidRequest, message,
+				failNoRouteSupportsRequest, fact.FaultGateway, start)
+			return
+		}
+		message = protocols.AppendRequestID(message, rc.requestID)
 		body, _ := json.Marshal(map[string]any{"error": map[string]string{
 			"message": message, "type": errTypeInvalidRequest, "code": failNoRouteSupportsRequest,
 		}})

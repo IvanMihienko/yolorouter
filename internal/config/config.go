@@ -46,6 +46,8 @@ type InputPolicy struct {
 	MaxBytes   int64    `yaml:"max_bytes,omitempty"`
 	MIME       []string `yaml:"mime,omitempty"`
 	InlineOnly bool     `yaml:"inline_only,omitempty"`
+	// Only enable for a mapping known to accept the original remote references.
+	AllowURLFallback bool `yaml:"allow_url_fallback,omitempty"`
 }
 
 func (g GatewayConfig) InputFor(id uint) (InputPolicy, bool) {
