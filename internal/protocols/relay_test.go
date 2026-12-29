@@ -581,7 +581,7 @@ func TestIsBenignPostDoneReadErr_Whitelist(t *testing.T) {
 		// timeout can never legitimately fire post-DONE — if it somehow did,
 		// it must not be silently swallowed as success.
 		{errors.New("first byte timeout"), false},
-		{io.EOF, false}, // a normal EOF should not take this exemption path (handled earlier via errors.Is(rawReadErr, io.EOF))
+		{io.EOF, false}, // a normal EOF should not take this exemption path; the scanner handles EOF
 		{nil, false},    // defensive: nil must never be treated as benign
 		{errors.New("upstream returned 502"), false}, // a genuine upstream error is never exempted
 	}

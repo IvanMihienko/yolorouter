@@ -213,8 +213,7 @@ func TestIRStreamRelay_CapturesOnlyAfterSuccessfulFlush(t *testing.T) {
 
 // TestIRStreamRelayJSONLines_EmitFailureReturnsImmediately is a regression
 // test for the emit-failure fix: on emit() failure, IRStreamRelayJSONLines
-// used to fall
-// through to the leftover-lineBuf and decoder.Finish() blocks, which would
+// used to fall through to the remaining buffered data and decoder.Finish(), which would
 // emit() AGAIN onto an already-dead connection. This test crafts two lines
 // so the write for the second one fails, and verifies the writer sees
 // EXACTLY two Write calls total (one success, one failure) — proving no
