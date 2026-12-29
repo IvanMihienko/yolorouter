@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -272,8 +274,51 @@ func (s *streamPump) flush() error {
 // upstream it exists to guard against.
 func newStreamScanner(resp *http.Response) *bufio.Scanner {
 	scanner := bufio.NewScanner(resp.Body)
+	scanner.Split(splitJSONData)
 	scanner.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	return scanner
+}
+
+// splitJSONData coalesces JSON spanning consecutive data fields. Do not
+// withhold an already complete line: some compatible providers omit separators.
+func splitJSONData(data []byte, atEOF bool) (int, []byte, error) {
+	advance, line, err := bufio.ScanLines(data, atEOF)
+	start, ok := protocols.SSEDataPayloadStart(line)
+	if err != nil || !ok || len(line) == start || json.Valid(line[start:]) || bytes.Equal(bytes.TrimSpace(line[start:]), []byte("[DONE]")) {
+		return advance, line, err
+	}
+	n := advance
+	var joined []byte
+	for n < len(data) {
+		size, next, e := bufio.ScanLines(data[n:], atEOF)
+		if e != nil {
+			return 0, nil, e
+		}
+		if size == 0 {
+			return 0, nil, nil
+		}
+		k, more := protocols.SSEDataPayloadStart(next)
+		if !more {
+			break
+		}
+		if joined == nil {
+			joined = bytes.Clone(line[start:])
+		}
+		joined = append(joined, '\n')
+		joined = append(joined, next[k:]...)
+		n += size
+	}
+	if n == len(data) && !atEOF {
+		return 0, nil, nil
+	}
+	if joined != nil {
+		var compact bytes.Buffer
+		compact.WriteString("data: ")
+		if json.Compact(&compact, joined) == nil {
+			return n, compact.Bytes(), nil
+		}
+	}
+	return advance, line, nil
 }
 
 // pumpSameProtocol forwards an OpenAI stream to an OpenAI caller, rewriting the
@@ -317,6 +362,11 @@ func (p *textPayload) pumpSameProtocol(tools DeliveryTools, resp *http.Response)
 		}
 		if ferr := pump.flush(); ferr != nil {
 			return usage, ferr
+		}
+		// Both the accounting frame and the complete sentinel have arrived.
+		// Waiting for TCP EOF now can stall an otherwise finished request.
+		if doneSeen && usage != nil && len(line) == 1 {
+			return usage, nil
 		}
 	}
 	// The usage frame is OpenAI's own trailing matter, and this gateway asks
