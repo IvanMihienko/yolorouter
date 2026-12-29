@@ -30,6 +30,7 @@ import (
 
 	"github.com/yolorouter/yolorouter/internal/fact"
 	"github.com/yolorouter/yolorouter/internal/gateway/rows"
+	"github.com/yolorouter/yolorouter/internal/protocols"
 	"github.com/yolorouter/yolorouter/internal/protocols/videos"
 )
 
@@ -644,6 +645,7 @@ func (p *videoPayload) PrepareUpstream(cand Candidate) (*UpstreamCall, error) {
 		call.Headers = map[string]string{videos.DashScopeAsyncHeader: "enable"}
 	}
 	call.Body = body
+	p.submitErr = nil // A previous candidate may have failed before dispatch.
 	return &call, nil
 }
 
@@ -662,9 +664,26 @@ type videoTaskStore interface {
 
 // videoTasks is the delivery-side task store, wired by NewService and
 // overridable in tests. Nil in a bare assembly (no service built) — a
-// delivery that cannot persist a task answers nothing, because a job id
-// the caller could never poll again is worse than an error.
+// delivery that cannot persist a task must not return an unpollable id.
 var videoTasks videoTaskStore
+
+const uncertainCreateMessage = "The provider may have accepted the generation request. Check its status before resubmitting; do not retry automatically."
+
+// A 2xx image or video create can be billable even without a usable result.
+// Commit an error, not a handoff. Keep provider and storage details off the wire.
+func settleUncertainCreate(tools DeliveryTools, ingress protocols.ProtocolID, fault fact.Fault, reason string, err error) fact.Delivery {
+	status, kind, message := http.StatusBadGateway, errTypeUpstream, uncertainCreateMessage
+	if fault == fact.FaultGateway {
+		status, kind = http.StatusInternalServerError, errTypeServer
+		message = "The provider accepted the video task but the gateway could not save it. Contact support; do not retry automatically."
+	}
+	tools.Client.Inject(http.Header{"X-Should-Retry": {"false"}})
+	body := LocalIngressErrorBody(ingress, status, kind, message, tools.RequestID)
+	if failed := commitJSONAnswer(tools, status, body); failed != nil {
+		return *failed
+	}
+	return fact.Rejected(status, fault, reason, err)
+}
 
 func (p *videoPayload) Deliver(tools DeliveryTools, resp *http.Response) fact.Delivery {
 	if p.submitErr != nil {
@@ -682,15 +701,15 @@ func (p *videoPayload) Deliver(tools DeliveryTools, resp *http.Response) fact.De
 		if tools.Client.CallerGone() {
 			return fact.Undelivered(499, fact.VerdictSettled, fact.FaultClient, "client_disconnected", err)
 		}
-		return fact.HandedOn(fact.FaultUpstream, "read_body: "+err.Error(), err)
+		return settleUncertainCreate(tools, protocols.ProtocolVideos, fact.FaultUpstream, "read_body", err)
 	}
 	if int64(len(body)) > tools.Limits.MaxResponseBytes {
-		return fact.HandedOn(fact.FaultUpstream, "response_too_large", nil)
+		return settleUncertainCreate(tools, protocols.ProtocolVideos, fact.FaultUpstream, "response_too_large", nil)
 	}
 
 	taskID, bizErr, perr := parseVideoSubmitResponse(p.cand.BaseURL, body)
 	if perr != nil {
-		return fact.HandedOn(fact.FaultUpstream, "video_submit_decode: "+perr.Error(), perr)
+		return settleUncertainCreate(tools, protocols.ProtocolVideos, fact.FaultUpstream, "video_submit_decode", perr)
 	}
 	if bizErr != nil {
 		// A business refusal inside a 200: the request itself was refused,
@@ -700,7 +719,7 @@ func (p *videoPayload) Deliver(tools DeliveryTools, resp *http.Response) fact.De
 	}
 
 	if videoTasks == nil {
-		return fact.HandedOn(fact.FaultGateway, "video task store is not wired", nil)
+		return settleUncertainCreate(tools, protocols.ProtocolVideos, fact.FaultGateway, "video task store is not wired", nil)
 	}
 	task := &VideoTask{
 		APIKeyID: p.apiKeyID,
@@ -753,7 +772,7 @@ func (p *videoPayload) Deliver(tools DeliveryTools, resp *http.Response) fact.De
 			}
 			return fact.Rejected(http.StatusBadRequest, fact.FaultClient, failVideoPricingOverflow, overflow)
 		}
-		return fact.HandedOn(fact.FaultGateway, "persist video task: "+err.Error(), err)
+		return settleUncertainCreate(tools, protocols.ProtocolVideos, fact.FaultGateway, "persist video task", err)
 	}
 
 	tools.Capture.Upstream(body)

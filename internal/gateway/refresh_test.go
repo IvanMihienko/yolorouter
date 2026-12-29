@@ -54,7 +54,12 @@ func TestRefreshVideo(t *testing.T) {
 	}
 }
 func TestRefreshVideoIntegrity(t *testing.T) {
-	m, e := scanInput(protocols.ProtocolResponses, []byte(videoResult), 3)
+	for _, limit := range []int64{3, 5} {
+		if _, err := scanInput(protocols.ProtocolResponses, []byte(videoResult), limit); err != errInputLimit {
+			t.Errorf("aggregate cap %d: %v", limit, err)
+		}
+	}
+	m, e := scanInput(protocols.ProtocolResponses, []byte(videoResult), 6)
 	if e != nil || len(m) == 0 {
 		t.Fatalf("video output not tracked: %v", e)
 	}

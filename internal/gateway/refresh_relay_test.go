@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/yolorouter/yolorouter/internal/config"
 	"github.com/yolorouter/yolorouter/internal/repository"
+	"github.com/yolorouter/yolorouter/internal/settings"
 	"github.com/yolorouter/yolorouter/internal/testutil"
 )
 
@@ -89,6 +90,9 @@ func TestRefreshCancelWithMedia(t *testing.T) {
 			if err != nil || row == nil || row.StatusCode != 499 {
 				t.Fatalf("expected persisted cancellation, status %d err %v", captured.statusCode, err)
 			}
+			if row.Attempts != 1 || row.CostMicros != 0 || row.InputTokens != 0 || row.OutputTokens != 0 {
+				t.Errorf("unexpected settlement attempts=%d cost=%d tokens=%d/%d", row.Attempts, row.CostMicros, row.InputTokens, row.OutputTokens)
+			}
 			var count int64
 			if err := db.Table("request_log_bodies").Where("request_body LIKE ? OR upstream_request_body LIKE ?", "%VklE%", "%VklE%").Count(&count).Error; err != nil || count != 0 {
 				t.Errorf("unexpected capture: %d %v", count, err)
@@ -132,8 +136,18 @@ func TestRefreshSkipIncompatibleMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.gateway.CandidateInputs = &map[uint]config.InputPolicy{first: {Modalities: []string{"text"}}, c.ID: {Modalities: []string{"text", "video", "file", "audio"}}}
+	var captured *Exchange
+	testHookHandleDone = func(rc *Exchange) { captured = rc }
+	defer func() { testHookHandleDone = nil }()
 	ctx, rec := newCtx([]byte(chatInput(mixedParts)))
 	svc.Handle(ctx, createAPIKey(t, db, APIKeyStatusActive, []uint{m.ID}))
+	row, err := repository.GetRequestLogByRequestID(db, captured.requestID)
+	if err != nil || row == nil {
+		t.Fatalf("missing log: %v", err)
+	}
+	if row.Attempts != 1 || row.AttemptsDetail == nil || !strings.Contains(*row.AttemptsDetail, "first-only") {
+		t.Errorf("want one dispatch plus skip detail, attempts=%d", row.Attempts)
+	}
 	if rec.Code != 200 || hits.Load() != 1 || !strings.Contains(rec.Body.String(), "OK") {
 		t.Errorf("status %d sends %d", rec.Code, hits.Load())
 	}
@@ -142,8 +156,16 @@ func TestRefreshMessagesVersion(t *testing.T) {
 	for _, version := range []string{"", "2023-06-01", "2026-10-21"} {
 		t.Run("request-"+version, func(t *testing.T) {
 			db := testutil.NewSQLiteDB(t)
-			svc := newSvc(t, db)
+			svc := newSvcWithSettings(t, db, stubSettingsProvider{capability: settings.CapabilityEnforcementSetting{TemperatureForce: true}})
 			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if _, present := temperatureOf(t, body); present != (version != "2026-10-21") {
+					t.Errorf("version %q temperature present=%v", version, present)
+				}
 				want := version
 				if want == "" {
 					want = "2023-06-01"
@@ -163,6 +185,7 @@ func TestRefreshMessagesVersion(t *testing.T) {
 			provider := createAnthropicProvider(t, db, "local", up.URL)
 			createProviderKey(t, db, svc.secrets, provider.ID, "fixture-only", "lab", 1, true)
 			model := createModelAndCandidate(t, db, provider, "lab", "actual", true, true, 1)
+			declareDefaultTemperature(t, db, model.ID, 0.5)
 			ctx, rec := newCtxPath("/v1/messages", []byte(`{"model":"lab","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`))
 			if version != "" {
 				ctx.Request.Header.Set("anthropic-version", version)
@@ -173,5 +196,74 @@ func TestRefreshMessagesVersion(t *testing.T) {
 				t.Errorf("status %d", rec.Code)
 			}
 		})
+	}
+}
+func TestRefreshUnboundState(t *testing.T) {
+	for _, wire := range []string{"responses", "gemini"} {
+		t.Run(wire, func(t *testing.T) {
+			db := testutil.NewSQLiteDB(t)
+			svc := newSvc(t, db)
+			var hits atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); w.WriteHeader(500) }))
+			defer up.Close()
+			provider := createResponsesProvider
+			path := "/v1/responses"
+			cases := []string{`{"model":"lab","input":"next","previous_response_id":"resp_fixture"}`, `{"model":"lab","input":"next","conversation":{"id":"conv_fixture"}}`, `{"model":"lab","input":[{"type":"item_reference","id":"item_fixture"}]}`, `{"model":"lab","input":"next","tools":[{"type":"file_search","vector_store_ids":["vs_fixture"]}]}`}
+			control := `{"model":"lab","input":[{"type":"function_call","call_id":"call_1","name":"run","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"ok"}],"tools":[{"type":"function","name":"run","parameters":{"type":"object","properties":{"conversation":{"type":"string"}}}}]}`
+			if wire == "gemini" {
+				provider = createGeminiProvider
+				path = "/v1/models/lab:generateContent"
+				control = `{"contents":[{"role":"user","parts":[{"text":"ok"}]}]}`
+				cases = []string{`{"cachedContent":"cachedContents/fixture",` + control[1:], `{"cached_content":"cachedContents/fixture",` + control[1:]}
+			}
+			first := provider(t, db, "one", up.URL)
+			second := provider(t, db, "two", up.URL)
+			for _, v := range []*Provider{first, second} {
+				createProviderKey(t, db, svc.secrets, v.ID, "fixture-a", "a", 1, true)
+				createProviderKey(t, db, svc.secrets, v.ID, "fixture-b", "b", 2, true)
+			}
+			m := createModelAndCandidate(t, db, first, "lab", "actual", true, true, 1)
+			var alt ModelCandidate
+			if err := db.Where("model_id = ?", m.ID).First(&alt).Error; err != nil {
+				t.Fatal(err)
+			}
+			alt.ID = 0
+			alt.ProviderID = second.ID
+			alt.SortOrder = 2
+			if err := db.Create(&alt).Error; err != nil {
+				t.Fatal(err)
+			}
+			grant := createAPIKey(t, db, APIKeyStatusActive, []uint{m.ID})
+			send := func(body string) int {
+				ctx, rec := newCtxPath(path, []byte(body))
+				svc.Handle(ctx, grant)
+				return rec.Code
+			}
+			if code := send(control); code != 502 || hits.Load() != 2 {
+				t.Fatalf("control status %d sends %d", code, hits.Load())
+			}
+			for i, body := range cases {
+				before := hits.Load()
+				code := send(body)
+				if code != 400 || hits.Load() != before {
+					t.Errorf("case %d: status %d sends %d", i, code, hits.Load()-before)
+				}
+			}
+		})
+	}
+}
+func TestRefreshLocalConversion(t *testing.T) {
+	db := testutil.NewSQLiteDB(t)
+	svc := newSvc(t, db)
+	var hits atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); w.WriteHeader(500) }))
+	defer up.Close()
+	p := createAnthropicProvider(t, db, "one", up.URL)
+	createProviderKey(t, db, svc.secrets, p.ID, "fixture", "lab", 1, true)
+	m := createModelAndCandidate(t, db, p, "lab", "actual", true, true, 1)
+	ctx, rec := newCtx([]byte(`{"model":"lab","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`))
+	svc.Handle(ctx, createAPIKey(t, db, APIKeyStatusActive, []uint{m.ID}))
+	if rec.Code != 400 || hits.Load() != 0 {
+		t.Errorf("status %d calls %d", rec.Code, hits.Load())
 	}
 }

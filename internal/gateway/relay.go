@@ -506,6 +506,10 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	}
 	hadAttachments := false
 	if rewritten && rc.isChatEndpoint {
+		if !preservesContract(ingress, body, admitBody) {
+			s.rejectRequest(c, rc, 400, errTypeInvalidRequest, "rewrite would change request controls", "invalid_contract_rewrite", fact.FaultClient, start)
+			return
+		}
 		original, e := scanInput(ingress, body, s.gateway.MaxAttachmentBytes)
 		hadAttachments = len(original) > 0
 		// Preserve the explicitly configured legacy vision-only fallback. Mixed
@@ -556,6 +560,12 @@ func (s *Service) Handle(c *gin.Context, apiKey *APIKey) {
 	// order and reconciles what a modality claims against what actually went
 	// out to the caller.
 	if text, ok := payload.(*textPayload); ok {
+		// Messages removed sampling temperature in this API version. Do not
+		// replace a missing field with an operator default, even in force mode.
+		if ingress == protocols.ProtocolClaude && c.GetHeader("anthropic-version") == "2026-10-21" {
+			text.capability.TemperatureDefault = false
+			text.capability.TemperatureForce = false
+		}
 		rc.nativeInput = text.inputs
 	}
 	adm := admitted{payload: newOrderedPayload(payload, rc.requestID), limits: modality.Limits()}
@@ -1158,6 +1168,12 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 		// key attempt below reuses the same bytes.
 		call, err := adm.payload.PrepareUpstream(offer)
 		if err != nil {
+			if errors.Is(err, protocols.ErrIncompatibleRequest) {
+				rc.localRefusal = "target cannot represent the requested controls or state"
+				rc.payloadRefusals++
+				skipCandidate(cand, provider, AttemptBadStatus, rc.localRefusal)
+				continue
+			}
 			if len(rc.nativeInput) > 0 {
 				rc.localRefusal = "incompatible attachment conversion"
 				rc.payloadRefusals++
@@ -1215,6 +1231,12 @@ func (s *Service) relayCandidates(c *gin.Context, rc *Exchange, adm admitted, ca
 		// cursor advances per walk: consuming a turn for a candidate that
 		// then never reaches its keys would skew consecutive real dispatches
 		// onto the same key.
+		if !preservesContract(egress.Protocol, call.Body, outBody) {
+			rc.localRefusal = "egress rewrite would change request controls"
+			rc.payloadRefusals++
+			skipCandidate(cand, provider, AttemptBadStatus, rc.localRefusal)
+			continue
+		}
 		if len(rc.nativeInput) > 0 && !rc.nativeInput.matches(egress.Protocol, outBody) {
 			rc.localRefusal = "attachment lost during egress rewrite"
 			rc.payloadRefusals++
@@ -1852,20 +1874,28 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 		// caller is gone). Distinguish context.Canceled (client gone) from
 		// context.DeadlineExceeded (server-side/per-attempt timeout, which
 		// is candidate-level, not a disconnect) so the log labels the right
-		// failure class. Any other transport failure is candidate-level.
+		// failure class.
 		if errors.Is(c.Request.Context().Err(), context.Canceled) {
 			rc.recordCurrentAttempt(0, AttemptConnError, "client disconnected")
 			s.abandonRequest(rc, "client_disconnected", start, settleOptions{againstRecordedAttempt: true}) // nginx-style 499
 			return attemptTerminal, nil
 		}
 		// Reported as the kernel's own fact so the timeline shows the
-		// judgement; the attempt was already charged at the dispatch above,
-		// and the routing (fail over) matches the row while staying explicit
-		// here because the disconnect branch above must keep precedence.
+		// judgement; the attempt was already charged at dispatch above.
 		s.executeCircuit(rc,
 			reportKernelFact(rc, fact.Fact{Kind: fact.KindUpstreamTransportFailure}).Circuit)
 		rc.recordCurrentAttempt(0, AttemptConnError,
 			redactedFailure(err, rc.attempt.UpstreamURL()))
+		// A lost reply is not a refusal. Replaying a media POST on another
+		// candidate could buy a second generation. Keep the transport fact
+		// and settle against this attempt, without a second circuit update.
+		if rc.ingress == protocols.ProtocolVideos || rc.ingress == protocols.ProtocolImages {
+			c.Header("X-Should-Retry", "false")
+			WriteIngressError(c, rc.ingress, http.StatusBadGateway, errTypeUpstream, uncertainCreateMessage, rc.requestID)
+			s.settle(rc, fact.Rejected(http.StatusBadGateway, fact.FaultUpstream,
+				"media_create_transport_unknown", nil), start, settleOptions{againstRecordedAttempt: true})
+			return attemptTerminal, nil
+		}
 		return attemptNextCandidate, nil
 	}
 
@@ -2015,7 +2045,8 @@ func (s *Service) attemptOne(c *gin.Context, rc *Exchange, adm admitted, plainte
 	repaired, offered := s.rewriteAfterFailure(ctx, rc, egress.Protocol, outBody, up)
 	// A repair bypasses the normal egress pipeline. If it loses or
 	// changes media, discard both the replacement and its retry proposal.
-	if repaired != nil && len(rc.nativeInput) != 0 && !rc.nativeInput.matches(egress.Protocol, repaired) {
+	if repaired != nil && (!preservesContract(egress.Protocol, outBody, repaired) ||
+		len(rc.nativeInput) != 0 && !rc.nativeInput.matches(egress.Protocol, repaired)) {
 		repaired = nil
 	} else {
 		observed = decision.Combine(observed, offered)

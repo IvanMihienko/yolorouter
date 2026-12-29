@@ -358,7 +358,7 @@ func (s *Service) finalize(rc *Exchange, report *fact.UsageReported, statusCode 
 		StatusCode:  statusCode,
 		FailReason:  failReason,
 		Duration:    duration,
-		Attempts:    len(rc.attempts),
+		Attempts:    rc.attemptsSpent,
 		Delivered:   rc.firstByteSent,
 		UpstreamURL: rc.attempt.UpstreamURL(),
 		// The settlement half: what the exchange is billed as, from the same
@@ -458,7 +458,8 @@ func (s *Service) reportUsage(rc *Exchange, report *fact.UsageReported, usage *p
 // attemptsRecord carries the attempt count and, when anything ran, its detail.
 // The detail is JSON so a query page can render it without a schema change.
 func attemptsRecord(rc *Exchange) fact.AttemptsRecorded {
-	rec := fact.AttemptsRecorded{Count: len(rc.attempts)}
+	// Detail includes local probes, but only a dispatch counts as an attempt.
+	rec := fact.AttemptsRecorded{Count: rc.attemptsSpent}
 	if len(rc.attempts) > 0 {
 		if detail, err := json.Marshal(rc.attempts); err == nil {
 			rec.Detail = string(detail)

@@ -200,11 +200,9 @@ func (p *imagePayload) settleImageStream(tools DeliveryTools, state *imageStream
 		return fact.Succeeded(http.StatusOK).WithUsage(p.streamReport(state))
 
 	case err == nil:
-		// A clean end with no completed image. If nothing was ever sent,
-		// this candidate can still be replaced; if frames went out, the
-		// caller holds a stream that promised images and delivered none.
+		// Before the first frame we can still send JSON, not replay the POST.
 		if !tools.Client.Committed() {
-			return fact.HandedOn(fact.FaultUpstream, "image_stream_no_images", nil)
+			return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "image_stream_no_images", nil)
 		}
 		return fact.Truncated(http.StatusOK, http.StatusOK, fact.FaultUpstream,
 			"image_stream_no_images", nil)
@@ -228,6 +226,9 @@ func (p *imagePayload) settleImageStream(tools DeliveryTools, state *imageStream
 		return fact.Truncated(http.StatusOK, 499, fact.FaultClient, "client_write_timeout", err)
 
 	case errors.Is(err, bufio.ErrTooLong):
+		if !tools.Client.Committed() {
+			return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "image_stream_line_too_long", err)
+		}
 		return fact.Truncated(tools.Client.CommittedStatus(), http.StatusOK, fact.FaultUpstream,
 			fmt.Sprintf("image_stream_line_too_long (max %d bytes)", imageStreamLineBytes), err)
 
@@ -237,7 +238,5 @@ func (p *imagePayload) settleImageStream(tools DeliveryTools, state *imageStream
 		return fact.Truncated(http.StatusOK, http.StatusOK, fact.FaultUpstream,
 			"image_stream_read: "+err.Error(), err)
 	}
-	// The stream broke before anything was committed: another candidate can
-	// still try.
-	return fact.HandedOn(fact.FaultUpstream, "image_stream_start: "+err.Error(), err)
+	return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "image_stream_start", err)
 }

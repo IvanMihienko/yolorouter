@@ -1,9 +1,12 @@
 package gateway
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"io"
+	"reflect"
 	"strings"
 
 	"github.com/yolorouter/yolorouter/internal/protocols"
@@ -91,7 +94,7 @@ func clientVideo(item map[string]any, limit int64) (inputDescriptor, error) {
 				return err
 			}
 			d.size += size
-			if limit > 0 && size > limit {
+			if limit > 0 && d.size > limit {
 				return errInputLimit
 			}
 			return nil
@@ -123,4 +126,87 @@ func clientVideo(item map[string]any, limit int64) (inputDescriptor, error) {
 	d.digest = sha256.Sum256(data)
 	d.media = protocols.BlockMedia{Kind: "video", NativeOnly: true}
 	return d, nil
+}
+
+// A wire protocol does not identify an upstream account. Until we have an
+// owner-scoped resource registry, only inline history can be routed safely.
+// Inspect envelope fields, never client function arguments or JSON schemas.
+func unboundResource(proto protocols.ProtocolID, root map[string]any) bool {
+	switch proto {
+	case protocols.ProtocolGemini:
+		return root["cachedContent"] != nil || root["cached_content"] != nil
+	case protocols.ProtocolClaude:
+		return root["container"] != nil
+	case protocols.ProtocolResponses:
+		if root["previous_response_id"] != nil || root["conversation"] != nil || root["prompt"] != nil {
+			return true
+		}
+		input, _ := root["input"].([]any)
+		for _, raw := range input {
+			item, _ := raw.(map[string]any)
+			if item["type"] == "item_reference" || item["type"] == "mcp_approval_response" {
+				return true
+			}
+		}
+		tools, _ := root["tools"].([]any)
+		for _, raw := range tools {
+			tool, _ := raw.(map[string]any)
+			switch tool["type"] {
+			case "file_search":
+				return true
+			case "code_interpreter":
+				if _, ok := tool["container"].(string); ok {
+					return true
+				}
+				container, _ := tool["container"].(map[string]any)
+				if container["file_ids"] != nil {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// Rewriters run on a single wire dialect. They may edit the prompt, but
+// must not opt into storage, introduce resource IDs or weaken a tool/schema.
+func preservesContract(proto protocols.ProtocolID, before, after []byte) bool {
+	switch proto {
+	case protocols.ProtocolOpenAI, protocols.ProtocolClaude, protocols.ProtocolResponses, protocols.ProtocolGemini:
+	default:
+		return true
+	}
+	if bytes.Equal(before, after) {
+		return true
+	}
+	var a, b map[string]any
+	decode := func(data []byte, dst *map[string]any) bool {
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.UseNumber()
+		return dec.Decode(dst) == nil && *dst != nil && dec.Decode(new(any)) == io.EOF
+	}
+	if !decode(before, &a) || !decode(after, &b) || unboundResource(proto, b) {
+		return false
+	}
+	same := func(x, y map[string]any, fields ...string) bool {
+		for _, field := range fields {
+			v, ok := x[field]
+			w, present := y[field]
+			if ok != present || !reflect.DeepEqual(v, w) {
+				return false
+			}
+		}
+		return true
+	}
+	if !same(a, b, "store", "include", "tools", "tool_choice", "parallel_tool_calls", "response_format", "toolConfig", "tool_config", "functions", "function_call") {
+		return false
+	}
+	for _, key := range []string{"text", "output_config", "generationConfig", "generation_config"} {
+		x, _ := a[key].(map[string]any)
+		y, _ := b[key].(map[string]any)
+		if !same(x, y, "format", "responseSchema", "responseJsonSchema", "responseMimeType", "response_schema", "response_json_schema", "response_mime_type") {
+			return false
+		}
+	}
+	return true
 }

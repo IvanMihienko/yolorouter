@@ -66,6 +66,9 @@ func scanInput(proto protocols.ProtocolID, body []byte, limit int64) (inputManif
 	if dec.Decode(&root) != nil || dec.Decode(new(any)) != io.EOF {
 		return nil, errors.New("invalid input JSON")
 	}
+	if unboundResource(proto, root) {
+		return nil, errors.New("unbound provider resource: supply inline history instead")
+	}
 	var out inputManifest
 	currentRole := "system"
 	var scan func(any, bool, int) error
