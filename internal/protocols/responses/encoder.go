@@ -34,6 +34,8 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 		} `json:"text"`
 		Parallel     *bool           `json:"parallel_tool_calls"`
 		Previous     string          `json:"previous_response_id"`
+		Store        json.RawMessage `json:"store"`
+		Include      json.RawMessage `json:"include"`
 		Conversation json.RawMessage `json:"conversation"`
 		Reasoning    json.RawMessage `json:"reasoning,omitempty"`
 	}
@@ -93,6 +95,9 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 	}
 	if bound {
 		agent.Bind(irReq, "previous_response_id", "conversation", "input", "tools", "include", "store", "tool_choice")
+	}
+	if !bound && (req.Store != nil || req.Include != nil) {
+		agent.Bind(irReq, "store", "include")
 	}
 	if !bound && systemFromInput != "" {
 		if irReq.System != "" {

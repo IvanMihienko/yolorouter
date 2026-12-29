@@ -83,7 +83,7 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 		functions := make([]interface{}, 0, len(ir.Tools))
 		for _, t := range ir.Tools {
 			if t.Strict {
-				return nil, fmt.Errorf("gemini cannot enforce strict function declarations")
+				return nil, fmt.Errorf("%w: gemini cannot enforce strict function declarations", protocols.ErrIncompatibleRequest)
 			}
 			fn := map[string]any{"name": t.Name}
 			if len(t.Parameters) > 0 && string(t.Parameters) != "null" {
@@ -223,7 +223,7 @@ func encodeGeminiParts(msg protocols.IRMessage, names map[string]string) ([]inte
 			}
 			name := names[id]
 			if name == "" {
-				return nil, fmt.Errorf("missing Gemini function name for tool result")
+				return nil, fmt.Errorf("%w: missing Gemini function name for tool result", protocols.ErrIncompatibleRequest)
 			}
 			var response any = v.Content
 			if len(v.Content) == 0 {
@@ -245,7 +245,7 @@ func encodeGeminiParts(msg protocols.IRMessage, names map[string]string) ([]inte
 		names[tc.ID] = tc.Name
 		args := strings.TrimSpace(tc.Arguments)
 		if args != "" && (!json.Valid([]byte(args)) || args[0] != '{') {
-			return nil, fmt.Errorf("gemini requires object function arguments")
+			return nil, fmt.Errorf("%w: gemini requires object function arguments", protocols.ErrIncompatibleRequest)
 		}
 		parts = append(parts, functionPart(tc.ID, tc.Name, json.RawMessage(args), sigs[tc.ID]))
 	}

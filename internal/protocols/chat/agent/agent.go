@@ -51,6 +51,13 @@ func ReadSignatures(b p.IRVendorBag) map[string]string {
 
 // Apply restores native state and checks constraints before serialization.
 func Apply(r *p.IRRequest, target p.ProtocolID, out map[string]any) error {
+	if err := apply(r, target, out); err != nil {
+		return fmt.Errorf("%w: %w", p.ErrIncompatibleRequest, err)
+	}
+	return nil
+}
+
+func apply(r *p.IRRequest, target p.ProtocolID, out map[string]any) error {
 	if r.Vendor["gemini.responseSchema"] != nil && target != p.ProtocolGemini {
 		return fmt.Errorf("gemini responseSchema is not JSON Schema")
 	}

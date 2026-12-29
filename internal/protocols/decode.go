@@ -1,6 +1,13 @@
 package protocols
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
+
+// ErrIncompatibleRequest marks a client contract the target cannot represent.
+// It is not a transport error and must not affect upstream health.
+var ErrIncompatibleRequest = errors.New("incompatible request contract")
 
 // ProtocolID identifies a wire protocol.
 type ProtocolID string

@@ -381,3 +381,52 @@ func TestAgentRefreshR01ResponsesIndex(t *testing.T) {
 		t.Errorf("bad done: %+v", calls)
 	}
 }
+func TestAgentRefreshR05Storage(t *testing.T) {
+	for _, control := range []string{`"include":["reasoning.encrypted_content"]`, `"store":true`, `"store":false`} {
+		body := `{"input":"hello","tools":[{"type":"function","name":"foo","parameters":{"type":"object"}}],` + control + `}`
+		req, err := (responses.RequestDecoder{}).DecodeRequest([]byte(body), "lab", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire, err := (responses.RequestEncoder{}).EncodeRequest(req)
+		if err != nil || !strings.Contains(string(wire), control) {
+			t.Errorf("lost %s: %v", control, err)
+		}
+		if _, err := (claude.RequestEncoder{}).EncodeRequest(req); err == nil {
+			t.Error("nonportable control silently discarded")
+		}
+	}
+}
+func TestAgentRefreshR01PartialArguments(t *testing.T) {
+	for _, tc := range []struct {
+		name, partial, final string
+		conflict             bool
+	}{
+		{"partial", `{"n":`, agentArgs, false}, {"repeated", agentArgs, agentArgs, false}, {"conflict", `{"n":1}`, agentArgs, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := responses.NewStreamDecoder()
+			var got strings.Builder
+			for _, frame := range []string{
+				`{"type":"response.output_item.added","output_index":2,"item":{"type":"function_call","id":"fc_a","name":"find","call_id":"a"}}`,
+				fmt.Sprintf(`{"type":"response.function_call_arguments.delta","output_index":2,"item_id":"fc_a","delta":%q}`, tc.partial),
+				fmt.Sprintf(`{"type":"response.function_call_arguments.done","output_index":2,"item_id":"fc_a","arguments":%q}`, tc.final),
+				fmt.Sprintf(`{"type":"response.function_call_arguments.done","output_index":2,"item_id":"fc_a","arguments":%q}`, tc.final),
+			} {
+				ds, err := d.DecodeChunk(frame)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, delta := range ds {
+					if a, ok := delta.(p.DeltaToolCallArgs); ok {
+						got.WriteString(a.Arguments)
+					}
+				}
+			}
+			_, err := d.Finish()
+			if (err != nil) != tc.conflict || !tc.conflict && got.String() != tc.final {
+				t.Errorf("argument finalization mismatch: length=%d conflict=%v", got.Len(), err != nil)
+			}
+		})
+	}
+}

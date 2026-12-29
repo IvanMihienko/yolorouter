@@ -1,9 +1,12 @@
 package responses
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"hash"
 	"strings"
 )
 
@@ -34,8 +37,11 @@ type StreamDecoder struct {
 }
 
 type functionCallState struct {
-	Index   int
-	HasArgs bool
+	Index  int
+	ItemID string
+	Prefix hash.Hash
+	Sent   int
+	Final  bool
 }
 
 func NewStreamDecoder() *StreamDecoder {
@@ -128,7 +134,7 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 				break
 			}
 			// output_index counts reasoning and messages too. Tool indices are dense.
-			call := functionCallState{Index: len(d.activeFunctionCalls)}
+			call := functionCallState{Index: len(d.activeFunctionCalls), ItemID: evt.Item.ID, Prefix: sha256.New()}
 			d.activeFunctionCalls[idx] = call
 			out = append(out, protocols.DeltaToolCallStart{
 				ID:    evt.Item.CallID,
@@ -153,18 +159,36 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		if !ok {
 			break
 		}
+		// Deltas have already reached the client. A final snapshot can only
+		// complete that exact prefix; never append a second copy or silently
+		// accept a conflicting argument. Retain a digest, not the argument body.
+		if call.ItemID != "" && evt.ItemID != "" && evt.ItemID != call.ItemID {
+			d.failStream()
+			break
+		}
 		args := evt.Delta
 		if evt.Type == "response.function_call_arguments.done" {
-			if call.HasArgs {
+			if len(evt.Arguments) < call.Sent || (call.Final && len(evt.Arguments) != call.Sent) {
+				d.failStream()
 				break
 			}
-			args = evt.Arguments
+			prefix := sha256.Sum256([]byte(evt.Arguments[:call.Sent]))
+			if !bytes.Equal(prefix[:], call.Prefix.Sum(nil)) {
+				d.failStream()
+				break
+			}
+			args = evt.Arguments[call.Sent:]
+			call.Final = true
+		} else if call.Final && args != "" {
+			d.failStream()
+			break
 		}
 		if args != "" {
-			call.HasArgs = true
-			d.activeFunctionCalls[idx] = call
+			_, _ = call.Prefix.Write([]byte(args))
+			call.Sent += len(args)
 			out = append(out, protocols.DeltaToolCallArgs{Index: call.Index, Arguments: args})
 		}
+		d.activeFunctionCalls[idx] = call
 	case "response.completed":
 		out = d.appendUsageDelta(out, evt.Response)
 		out = d.appendTerminal(out, evt.Response)
