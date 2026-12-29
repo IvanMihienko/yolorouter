@@ -1,5 +1,32 @@
 # Protocol refresh §11: offline performance comparison
 
+## Follow-up: allocation fix (`fd1cbb8`)
+
+The first comparison below exposed an extra copy of the inline media envelope.
+The scanner now uses `json.Unmarshal` directly on the input when it can exclude
+numeric literals. Numeric and ambiguous escaped inputs still use `UseNumber`
+to preserve exact values. Both paths validate the entire input; see
+`TestRefreshEnvelopePrecision`. The numeric path may still pay the extra cost.
+
+A repeat on the same host with the identical request benchmark gave these
+medians of six runs (not interleaved with the original reference series):
+
+| Fixture | µs/op | B/op | allocs/op | B/op vs original reference |
+|---|---:|---:|---:|---:|
+| `TextChat` | 8.06 | 5,841 | 105 | +0.53% |
+| `MixedChat` | 3328.04 | 910,531 | 361 | -1.25% |
+| `MixedGemini` | 3703.39 | 998,190 | 481 | -1.33% |
+| `MixedScanOnly` | 372.88 | 152,130 | 97 | +0.28% |
+
+```bash
+GOMAXPROCS=2 GIN_MODE=release go test -mod=readonly ./internal/gateway -run '^$' -bench '^BenchmarkRefreshRequest$' -benchmem -benchtime=300ms -count=6
+```
+
+These figures concern allocation traffic, not RSS. This repeat does not measure
+streaming latency or supersede the initial SSE timing caveats.
+
+## Initial measurement before optimization
+
 **The clearest regression is allocation volume for inline media.** Chat passthrough
 allocated 58.1% more bytes per mixed request and Chat → Gemini 55.7% more.
 In-memory stream processing also took longer on both tested routes. Loopback

@@ -19,6 +19,8 @@ After the tool runs, append the original assistant message and a tool message wi
 
 ## Operator references
 
+- [Performance measurements](performance.md): first-event timing, allocations and the follow-up optimization.
+
 - [Clients and isolated SDK checks](clients.md): Hermes, Python SDKs, CLI test designs and reproduction commands.
 - [Wire formats and mapping policy](design.md): legacy Responses audio, attachment limits and rollback.
 - [Defects](bugs.md) and [verification](verification.md): red and green cases, evidence and outstanding boundaries.
