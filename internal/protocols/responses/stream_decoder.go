@@ -34,8 +34,8 @@ type StreamDecoder struct {
 }
 
 type functionCallState struct {
-	CallID string
-	Name   string
+	Index   int
+	HasArgs bool
 }
 
 func NewStreamDecoder() *StreamDecoder {
@@ -124,14 +124,16 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 			if evt.OutputIndex != nil {
 				idx = *evt.OutputIndex
 			}
-			d.activeFunctionCalls[idx] = functionCallState{
-				CallID: evt.Item.CallID,
-				Name:   evt.Item.Name,
+			if _, exists := d.activeFunctionCalls[idx]; exists {
+				break
 			}
+			// output_index counts reasoning and messages too. Tool indices are dense.
+			call := functionCallState{Index: len(d.activeFunctionCalls)}
+			d.activeFunctionCalls[idx] = call
 			out = append(out, protocols.DeltaToolCallStart{
 				ID:    evt.Item.CallID,
 				Name:  evt.Item.Name,
-				Index: idx,
+				Index: call.Index,
 			})
 		}
 	case "response.output_text.delta":
@@ -142,13 +144,26 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		if evt.Delta != "" {
 			out = append(out, protocols.DeltaThinking{Text: evt.Delta})
 		}
-	case "response.function_call_arguments.delta":
-		if evt.Delta != "" {
-			idx := -1
-			if evt.OutputIndex != nil {
-				idx = *evt.OutputIndex
+	case "response.function_call_arguments.delta", "response.function_call_arguments.done":
+		idx := -1
+		if evt.OutputIndex != nil {
+			idx = *evt.OutputIndex
+		}
+		call, ok := d.activeFunctionCalls[idx]
+		if !ok {
+			break
+		}
+		args := evt.Delta
+		if evt.Type == "response.function_call_arguments.done" {
+			if call.HasArgs {
+				break
 			}
-			out = append(out, protocols.DeltaToolCallArgs{Index: idx, Arguments: evt.Delta})
+			args = evt.Arguments
+		}
+		if args != "" {
+			call.HasArgs = true
+			d.activeFunctionCalls[idx] = call
+			out = append(out, protocols.DeltaToolCallArgs{Index: call.Index, Arguments: args})
 		}
 	case "response.completed":
 		out = d.appendUsageDelta(out, evt.Response)

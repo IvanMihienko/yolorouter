@@ -3,6 +3,7 @@ package gemini
 import (
 	"encoding/json"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"strings"
 )
 
@@ -10,7 +11,10 @@ import (
 type ResponseEncoder struct{}
 
 func (ResponseEncoder) EncodeResponse(resp *protocols.IRResponse) json.RawMessage {
-	parts := buildGeminiParts(resp)
+	var parts any = buildGeminiParts(resp)
+	if raw := resp.Vendor["gemini.signedParts"]; raw != nil {
+		parts = raw
+	}
 
 	finishReason := mapToGeminiFinishReason(resp.StopReason, len(resp.ToolCalls) > 0)
 
@@ -35,16 +39,42 @@ func (ResponseEncoder) EncodeResponse(resp *protocols.IRResponse) json.RawMessag
 type StreamEncoder struct {
 	usage      protocols.IRUsage
 	model      string
-	toolArgBuf map[int]string // index -> accumulated arguments
-	toolNames  map[int]string
+	sawTool    bool
+	tools      map[int]*streamTool
+	pending    []*streamTool
+	signatures map[int]string
 	stopReason string
 	hasStop    bool
 }
 
+type streamTool struct {
+	start protocols.DeltaToolCallStart
+	args  strings.Builder
+}
+
+// Gemini emits complete objects. A later call may finish first, but it
+// must not overtake an earlier part or be emitted again on empty deltas.
+func (e *StreamEncoder) flushTools(done bool) []protocols.SSEEvent {
+	var events []protocols.SSEEvent
+	for len(e.pending) > 0 {
+		tool := e.pending[0]
+		args := strings.TrimSpace(tool.args.String())
+		if args == "" && done {
+			args = "{}"
+		}
+		if !strings.HasSuffix(args, "}") || !json.Valid([]byte(args)) {
+			break
+		}
+		tc := tool.start
+		events = append(events, geminiPartChunk(functionPart(tc.ID, tc.Name, json.RawMessage(args), e.signatures[tc.Index]), e.model))
+		e.pending = e.pending[1:]
+		delete(e.tools, tc.Index)
+	}
+	return events
+}
 func NewStreamEncoder() *StreamEncoder {
 	return &StreamEncoder{
-		toolArgBuf: make(map[int]string),
-		toolNames:  make(map[int]string),
+		tools: make(map[int]*streamTool), signatures: make(map[int]string),
 	}
 }
 
@@ -64,19 +94,17 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 			// process to the user as ordinary text, which is inconsistent with the
 			// Codex / Claude codec paths.
 			events = append(events, geminiThoughtChunk(d.Text, e.model))
+		case agent.SignatureDelta:
+			e.signatures[d.Index] = d.Signature
 		case protocols.DeltaToolCallStart:
-			e.toolNames[d.Index] = d.Name
-			e.toolArgBuf[d.Index] = ""
+			e.sawTool = true
+			tool := &streamTool{start: d}
+			e.tools[d.Index] = tool
+			e.pending = append(e.pending, tool)
 		case protocols.DeltaToolCallArgs:
-			e.toolArgBuf[d.Index] += d.Arguments
-			name, ok := e.toolNames[d.Index]
-			if !ok {
-				continue
-			}
-			// Only emit when we have complete JSON
-			var argsMap map[string]interface{}
-			if json.Unmarshal([]byte(e.toolArgBuf[d.Index]), &argsMap) == nil {
-				events = append(events, geminiToolCallChunk(name, argsMap))
+			if tool := e.tools[d.Index]; tool != nil {
+				tool.args.WriteString(d.Arguments)
+				events = append(events, e.flushTools(false)...)
 			}
 		case protocols.DeltaUsage:
 			// Field-level merge (via IRUsage.Merge): avoids a later completion-only
@@ -90,6 +118,7 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 				events = append(events, protocols.SSEEvent{Data: string(value)})
 			}
 		case protocols.DeltaDone:
+			events = append(events, e.flushTools(true)...)
 			e.stopReason = d.StopReason
 			e.hasStop = true
 		}
@@ -102,7 +131,7 @@ func (e *StreamEncoder) EncodeDone() []protocols.SSEEvent {
 	if !e.hasStop {
 		return nil
 	}
-	finishReason := mapToGeminiFinishReason(e.stopReason, len(e.toolNames) > 0)
+	finishReason := mapToGeminiFinishReason(e.stopReason, e.sawTool)
 	usageMeta := buildGeminiUsage(e.usage)
 	finishChunk := map[string]interface{}{
 		"candidates": []interface{}{
@@ -140,17 +169,12 @@ func buildGeminiParts(resp *protocols.IRResponse) []interface{} {
 	}
 
 	// Tool calls
+	sigs := agent.ReadSignatures(resp.Vendor)
 	for _, tc := range resp.ToolCalls {
-		var args map[string]interface{}
-		if json.Unmarshal([]byte(tc.Arguments), &args) != nil {
-			args = map[string]interface{}{}
+		if tc.Arguments != "" && !json.Valid([]byte(tc.Arguments)) {
+			continue
 		}
-		parts = append(parts, map[string]interface{}{
-			"functionCall": map[string]interface{}{
-				"name": tc.Name,
-				"args": args,
-			},
-		})
+		parts = append(parts, functionPart(tc.ID, tc.Name, json.RawMessage(tc.Arguments), sigs[tc.ID]))
 	}
 
 	if len(parts) == 0 {
@@ -232,28 +256,6 @@ func geminiPartChunk(part map[string]interface{}, model string) protocols.SSEEve
 	}
 	if model != "" {
 		chunk["modelVersion"] = model
-	}
-	data, _ := json.Marshal(chunk)
-	return protocols.SSEEvent{Data: string(data)}
-}
-
-func geminiToolCallChunk(name string, args map[string]interface{}) protocols.SSEEvent {
-	chunk := map[string]interface{}{
-		"candidates": []interface{}{
-			map[string]interface{}{
-				"content": map[string]interface{}{
-					"role": "model",
-					"parts": []interface{}{
-						map[string]interface{}{
-							"functionCall": map[string]interface{}{
-								"name": name,
-								"args": args,
-							},
-						},
-					},
-				},
-			},
-		},
 	}
 	data, _ := json.Marshal(chunk)
 	return protocols.SSEEvent{Data: string(data)}
@@ -492,21 +494,21 @@ func (d *StreamDecoder) parseGeminiChunk(raw json.RawMessage) []protocols.IRStre
 				}
 
 				if fcRaw, ok := part["functionCall"]; ok {
-					var fc struct {
-						Name string          `json:"name"`
-						Args json.RawMessage `json:"args"`
-					}
+					var fc geminiFunctionCall
 					if json.Unmarshal(fcRaw, &fc) == nil {
-						id := "call_" + protocols.RandomString(12)
-						deltas = append(deltas, protocols.DeltaToolCallStart{
-							Index: d.toolCallIdx, ID: id, Name: fc.Name,
-						})
-						d.toolCallIdx++
-						if string(fc.Args) != "" && string(fc.Args) != "{}" {
-							deltas = append(deltas, protocols.DeltaToolCallArgs{
-								Index: d.toolCallIdx - 1, Arguments: string(fc.Args),
-							})
+						id := fc.ID
+						if id == "" {
+							id = "call_" + protocols.RandomString(12)
 						}
+						if sig := partSignature(part); sig != "" {
+							deltas = append(deltas, agent.SignatureDelta{Index: d.toolCallIdx, Signature: sig})
+						}
+						args := string(fc.Args)
+						if args == "" {
+							args = "{}"
+						}
+						deltas = append(deltas, protocols.DeltaToolCallStart{Index: d.toolCallIdx, ID: id, Name: fc.Name}, protocols.DeltaToolCallArgs{Index: d.toolCallIdx, Arguments: args})
+						d.toolCallIdx++
 					}
 				}
 			}
@@ -569,6 +571,7 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 		Usage: protocols.IRUsage{CacheIncludedInPrompt: true},
 	}
 
+	sigs := map[string]string{}
 	for _, cand := range resp.Candidates {
 		irResp.StopReason = mapFromGeminiFinishReason(cand.FinishReason)
 		if cand.Content == nil {
@@ -580,6 +583,10 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 				continue
 			}
 
+			if len(resp.Candidates) == 1 && irResp.Vendor == nil && partSignature(part) != "" {
+				irResp.Vendor = protocols.NewVendorBag()
+				irResp.Vendor.Set("gemini.signedParts", cand.Content.Parts)
+			}
 			if textRaw, ok := part["text"]; ok {
 				var text string
 				_ = json.Unmarshal(textRaw, &text)
@@ -594,17 +601,20 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 			}
 
 			if fcRaw, ok := part["functionCall"]; ok {
-				var fc struct {
-					Name string          `json:"name"`
-					Args json.RawMessage `json:"args"`
-				}
+				var fc geminiFunctionCall
 				if json.Unmarshal(fcRaw, &fc) == nil {
+					if fc.ID == "" {
+						fc.ID = "call_" + protocols.RandomString(12)
+					}
+					if sig := partSignature(part); sig != "" {
+						sigs[fc.ID] = sig
+					}
 					args := string(fc.Args)
 					if args == "" {
 						args = "{}"
 					}
 					irResp.ToolCalls = append(irResp.ToolCalls, protocols.IRToolCall{
-						ID:        "call_" + protocols.RandomString(12),
+						ID:        fc.ID,
 						Name:      fc.Name,
 						Arguments: args,
 					})
@@ -613,6 +623,12 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 		}
 	}
 
+	if len(sigs) > 0 {
+		if irResp.Vendor == nil {
+			irResp.Vendor = protocols.NewVendorBag()
+		}
+		irResp.Vendor.Set(agent.Signatures, sigs)
+	}
 	if resp.UsageMetadata != nil {
 		// Set the verdict at the IR exit so every consumer reads Invalid
 		// instead of re-judging. See IRUsage.IsIncoherent.
@@ -661,4 +677,13 @@ func mapFromGeminiFinishReason(reason string) string {
 		// every target protocol; these do not.
 		return strings.ToLower(reason)
 	}
+}
+func partSignature(part map[string]json.RawMessage) string {
+	var sig string
+	for _, key := range []string{"thoughtSignature", "thought_signature"} {
+		if json.Unmarshal(part[key], &sig) == nil {
+			return sig
+		}
+	}
+	return ""
 }

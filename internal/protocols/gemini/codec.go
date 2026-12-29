@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"strings"
 )
 
@@ -33,15 +34,40 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 	}
 
 	// Messages with tool call ID tracking
-	nameToID := make(map[string]string)
+	nameToID := make(map[string][]string)
+	bound := req.CachedContent != ""
+	for _, raw := range req.Tools {
+		var tool map[string]json.RawMessage
+		_ = json.Unmarshal(raw, &tool)
+		for key := range tool {
+			if key != "functionDeclarations" {
+				bound = true
+			}
+		}
+	}
 	var messages []protocols.IRMessage
 	for _, content := range req.Contents {
 		msg := decodeGeminiContent(content, nameToID)
+		for _, part := range content.Parts {
+			if part.ThoughtSignature != "" || part.SignatureSnake != "" {
+				if part.FunctionCall == nil {
+					bound = true
+				} else {
+					irReq.Vendor.Set(agent.Signatures, true)
+				}
+			}
+			if part.FunctionResp != nil && part.FunctionResp.WillContinue {
+				bound = true
+			}
+		}
 		if msg != nil {
 			messages = append(messages, *msg)
 		}
 	}
 	irReq.Messages = messages
+	if bound {
+		agent.Bind(irReq, "cachedContent", "tools", "toolConfig", "contents")
+	}
 
 	// Tools
 	if len(req.Tools) > 0 {
@@ -87,11 +113,18 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 			}
 		}
 
-		if gc.ResponseMimeType == "application/json" {
-			irReq.ResponseFormat = &protocols.IRResponseFormat{
-				Type:   "json_object",
-				Schema: json.RawMessage(marshalJSON(gc.ResponseSchema)),
+		if gc.ResponseSchema != nil || gc.ResponseJSONSchema != nil || gc.ResponseMimeType == "application/json" {
+			f := &protocols.IRResponseFormat{Type: "json_object"}
+			if gc.ResponseJSONSchema != nil || gc.ResponseSchema != nil {
+				f.Type = "json_schema"
+				f.Strict = true
+				f.Schema = gc.ResponseJSONSchema
 			}
+			if gc.ResponseSchema != nil {
+				f.Schema = gc.ResponseSchema
+				irReq.Vendor.Set("gemini.responseSchema", true)
+			}
+			irReq.ResponseFormat = f
 		}
 	}
 
@@ -120,7 +153,7 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 	return irReq, nil
 }
 
-func decodeGeminiContent(content geminiContent, nameToID map[string]string) *protocols.IRMessage {
+func decodeGeminiContent(content geminiContent, nameToID map[string][]string) *protocols.IRMessage {
 	role := protocols.RoleUser
 	switch content.Role {
 	case "model":
@@ -132,32 +165,47 @@ func decodeGeminiContent(content geminiContent, nameToID map[string]string) *pro
 	var blocks []protocols.IRContentBlock
 	var toolCalls []protocols.IRToolCall
 	hasFunctionResponse := false
+	sigs := map[string]string{}
 
 	for _, part := range content.Parts {
 		switch {
 		case part.FunctionCall != nil:
-			id := "call_" + protocols.RandomString(12)
-			nameToID[part.FunctionCall.Name] = id
-			blocks = append(blocks, protocols.BlockToolUse{
-				ID:    id,
-				Name:  part.FunctionCall.Name,
-				Input: json.RawMessage(marshalJSON(part.FunctionCall.Args)),
-			})
-			toolCalls = append(toolCalls, protocols.IRToolCall{
-				ID:        id,
-				Name:      part.FunctionCall.Name,
-				Arguments: marshalJSON(part.FunctionCall.Args),
-			})
+			fc := part.FunctionCall
+			id := fc.ID
+			if id == "" {
+				id = "call_" + protocols.RandomString(12)
+			}
+			nameToID[fc.Name] = append(nameToID[fc.Name], id)
+			if sig := cmp.Or(part.ThoughtSignature, part.SignatureSnake); sig != "" {
+				sigs[id] = sig
+			}
+			args := fc.Args
+			if len(args) == 0 {
+				args = json.RawMessage("{}")
+			}
+			blocks = append(blocks, protocols.BlockToolUse{ID: id, Name: fc.Name, Input: args})
+			toolCalls = append(toolCalls, protocols.IRToolCall{ID: id, Name: fc.Name, Arguments: string(args)})
 
 		case part.FunctionResp != nil:
 			hasFunctionResponse = true
-			toolUseID := part.FunctionResp.Name
-			if generatedID, ok := nameToID[part.FunctionResp.Name]; ok {
-				toolUseID = generatedID
+			fr := part.FunctionResp
+			ids := nameToID[fr.Name]
+			toolUseID := fr.ID
+			if toolUseID == "" {
+				toolUseID = fr.Name
+				if len(ids) > 0 {
+					toolUseID = ids[0]
+				}
+			}
+			for i, id := range ids {
+				if id == toolUseID && !fr.WillContinue {
+					nameToID[fr.Name] = append(ids[:i], ids[i+1:]...)
+					break
+				}
 			}
 			blocks = append(blocks, protocols.BlockToolResult{
 				ToolUseID: toolUseID,
-				Content:   json.RawMessage(marshalJSON(part.FunctionResp.Response)),
+				Content:   fr.Response,
 			})
 
 		case part.InlineData != nil || part.InlineSnake != nil || part.FileData != nil || part.FileSnake != nil:
@@ -192,7 +240,11 @@ func decodeGeminiContent(content geminiContent, nameToID map[string]string) *pro
 		return nil
 	}
 
-	return &protocols.IRMessage{
+	var meta json.RawMessage
+	if len(sigs) > 0 {
+		meta, _ = json.Marshal(sigs)
+	}
+	return &protocols.IRMessage{Meta: meta,
 		Role:      role,
 		Content:   blocks,
 		ToolCalls: toolCalls,
@@ -232,12 +284,4 @@ func extractGeminiText(parts []geminiPart) string {
 		}
 	}
 	return strings.Join(texts, "\n")
-}
-
-func marshalJSON(v interface{}) string {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return "{}"
-	}
-	return string(data)
 }

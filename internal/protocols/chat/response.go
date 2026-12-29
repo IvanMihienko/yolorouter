@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"strings"
 )
 
@@ -61,6 +62,7 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 
 	irResp := protocols.NewIRResponse(resp.ID, resp.Model)
 
+	sigs := map[string]string{}
 	if len(resp.Choices) > 0 {
 		choice := resp.Choices[0]
 		irResp.Content = choice.Message.Content
@@ -75,12 +77,19 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 			id, _ := tc["id"].(string)
 			name, _ := fn["name"].(string)
 			args, _ := fn["arguments"].(string)
+			if sig := agent.Signature(tc); sig != "" {
+				sigs[id] = sig
+			}
 			irResp.ToolCalls = append(irResp.ToolCalls, protocols.IRToolCall{
 				ID: id, Name: name, Arguments: args,
 			})
 		}
 	}
 
+	if len(sigs) > 0 {
+		irResp.Vendor = protocols.NewVendorBag()
+		irResp.Vendor.Set(agent.Signatures, sigs)
+	}
 	if resp.Usage != nil {
 		irResp.Usage = protocols.IRUsage{
 			PromptTokens:          resp.Usage.PromptTokens,
@@ -134,15 +143,15 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 
 // StreamDecoder decodes OpenAI SSE stream chunks into IR deltas.
 type StreamDecoder struct {
-	buffer     string
-	started    bool
-	done       bool
-	toolArgBuf map[int]string // index -> accumulated arguments
+	buffer       string
+	started      bool
+	done         bool
+	startedCalls map[int]bool
 }
 
 func NewStreamDecoder() *StreamDecoder {
 	return &StreamDecoder{
-		toolArgBuf: make(map[int]string),
+		startedCalls: make(map[int]bool),
 	}
 }
 
@@ -269,17 +278,20 @@ func (d *StreamDecoder) parseChunk(raw json.RawMessage) []protocols.IRStreamDelt
 			args, _ := fn["arguments"].(string)
 			id, _ := tc["id"].(string)
 
-			if name != "" || id != "" {
+			if (name != "" || id != "") && !d.startedCalls[idx] {
 				if id == "" {
 					id = "call_" + protocols.RandomString(12)
 				}
-				d.toolArgBuf[idx] = ""
+				d.startedCalls[idx] = true
+				if sig := agent.Signature(tc); sig != "" {
+					deltas = append(deltas, agent.SignatureDelta{Index: idx, Signature: sig})
+				}
 				deltas = append(deltas, protocols.DeltaToolCallStart{
 					Index: idx, ID: id, Name: name,
 				})
 			}
 			if args != "" {
-				d.toolArgBuf[idx] += args
+
 				deltas = append(deltas, protocols.DeltaToolCallArgs{
 					Index: idx, Arguments: args,
 				})

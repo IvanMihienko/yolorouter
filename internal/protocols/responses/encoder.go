@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"sort"
 	"strings"
 )
@@ -25,7 +26,16 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 		TopP            *float64        `json:"top_p,omitempty"`
 		Tools           json.RawMessage `json:"tools,omitempty"`
 		ToolChoice      json.RawMessage `json:"tool_choice,omitempty"`
-		Reasoning       json.RawMessage `json:"reasoning,omitempty"`
+		Text            struct {
+			Format *struct {
+				protocols.IRResponseFormat
+				Description *string
+			}
+		} `json:"text"`
+		Parallel     *bool           `json:"parallel_tool_calls"`
+		Previous     string          `json:"previous_response_id"`
+		Conversation json.RawMessage `json:"conversation"`
+		Reasoning    json.RawMessage `json:"reasoning,omitempty"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, fmt.Errorf("parse responses request: %w", err)
@@ -39,7 +49,7 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 			TopP:        req.TopP,
 			MaxTokens:   req.MaxOutputTokens,
 		},
-		SourceProtocol: "responses",
+		SourceProtocol: "responses", RawBody: body, Vendor: protocols.NewVendorBag(),
 	}
 
 	// instructions → system
@@ -56,7 +66,35 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 		return nil, err
 	}
 	irReq.Messages = messages
-	if systemFromInput != "" {
+	if f := req.Text.Format; f != nil {
+		irReq.ResponseFormat = &f.IRResponseFormat
+		if f.Description != nil {
+			irReq.Vendor.Set("agent.description", *f.Description)
+		}
+	}
+	if req.Parallel != nil {
+		irReq.Vendor.Set("parallel_tool_calls", *req.Parallel)
+	}
+	var items, tools []struct{ Type string }
+	_ = json.Unmarshal(req.Input, &items)
+	_ = json.Unmarshal(req.Tools, &tools)
+	bound := req.Previous != "" || req.Conversation != nil && string(req.Conversation) != "null"
+	for _, t := range tools {
+		if t.Type != "function" {
+			bound = true
+		}
+	}
+	for _, item := range items {
+		switch item.Type {
+		case "", "message", "function_call", "function_call_output":
+		default:
+			bound = true
+		}
+	}
+	if bound {
+		agent.Bind(irReq, "previous_response_id", "conversation", "input", "tools", "include", "store", "tool_choice")
+	}
+	if !bound && systemFromInput != "" {
 		if irReq.System != "" {
 			irReq.System = systemFromInput + "\n\n" + irReq.System
 		} else {
@@ -307,6 +345,7 @@ func decodeResponsesTools(raw json.RawMessage) ([]protocols.IRToolSpec, error) {
 		Name        string          `json:"name,omitempty"`
 		Description string          `json:"description,omitempty"`
 		Parameters  json.RawMessage `json:"parameters,omitempty"`
+		Strict      bool            `json:"strict"`
 	}
 	if err := json.Unmarshal(raw, &tools); err != nil {
 		return nil, err
@@ -323,7 +362,7 @@ func decodeResponsesTools(raw json.RawMessage) ([]protocols.IRToolSpec, error) {
 		out = append(out, protocols.IRToolSpec{
 			Name:        t.Name,
 			Description: t.Description,
-			Parameters:  params,
+			Parameters:  params, Strict: t.Strict,
 		})
 	}
 	return out, nil
@@ -485,7 +524,7 @@ type responsesToolState struct {
 	itemID    string
 	callID    string
 	name      string
-	args      string
+	args      strings.Builder
 }
 
 // StreamEncoder encodes IR deltas into Responses API SSE events.
@@ -510,12 +549,13 @@ type StreamEncoder struct {
 	reasoningItemID string
 
 	// Tool call state (keyed by IR index)
+	output     []any
 	toolStates map[int]*responsesToolState
 }
 
 func NewStreamEncoder() *StreamEncoder {
 	return &StreamEncoder{
-		toolStates: make(map[int]*responsesToolState),
+		output: []any{}, toolStates: make(map[int]*responsesToolState),
 	}
 }
 
@@ -596,7 +636,7 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 			if !ok {
 				continue
 			}
-			ts.args += d.Arguments
+			ts.args.WriteString(d.Arguments)
 			events = append(events, e.makeEvent("response.function_call_arguments.delta", map[string]interface{}{
 				"output_index": ts.outputIdx,
 				"delta":        d.Arguments,
@@ -824,7 +864,7 @@ func (e *StreamEncoder) closeAllTools(stopReason string) []protocols.SSEEvent {
 		events = append(events,
 			e.makeEvent("response.function_call_arguments.done", map[string]interface{}{
 				"output_index": ts.outputIdx,
-				"arguments":    ts.args,
+				"arguments":    ts.args.String(),
 				"item_id":      ts.itemID,
 				"call_id":      ts.callID,
 				"name":         ts.name,
@@ -837,7 +877,7 @@ func (e *StreamEncoder) closeAllTools(stopReason string) []protocols.SSEEvent {
 					"id":        ts.itemID,
 					"call_id":   ts.callID,
 					"name":      ts.name,
-					"arguments": ts.args,
+					"arguments": ts.args.String(),
 					"status":    itemStatus,
 				},
 			}),
@@ -924,7 +964,7 @@ func (e *StreamEncoder) makeCompleted(stopReason string) protocols.SSEEvent {
 			"object":             "response",
 			"model":              e.model,
 			"status":             status,
-			"output":             []interface{}{},
+			"output":             e.output,
 			"usage":              usage,
 			"incomplete_details": details,
 		},
@@ -932,6 +972,13 @@ func (e *StreamEncoder) makeCompleted(stopReason string) protocols.SSEEvent {
 }
 
 func (e *StreamEncoder) makeEvent(eventType string, data map[string]interface{}) protocols.SSEEvent {
+	if eventType == "response.output_item.done" {
+		idx := data["output_index"].(int)
+		for len(e.output) <= idx {
+			e.output = append(e.output, nil)
+		}
+		e.output[idx] = data["item"]
+	}
 	data["type"] = eventType
 	// sequence_number is in the required list of every Responses stream event in
 	// the official schema. The counter was being incremented but never written,

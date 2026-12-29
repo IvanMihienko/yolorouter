@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/json"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"strings"
 	"time"
 )
@@ -14,6 +15,7 @@ type StreamEncoder struct {
 	started      bool
 	id           string
 	hasToolCalls bool
+	signatures   map[int]string
 	sawDone      bool
 
 	// created is the Unix timestamp stamped on every chunk of this stream.
@@ -88,6 +90,11 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 		case protocols.DeltaThinking:
 			events = append(events, e.reasoningChunk(d.Text))
 
+		case agent.SignatureDelta:
+			if e.signatures == nil {
+				e.signatures = map[int]string{}
+			}
+			e.signatures[d.Index] = d.Signature
 		case protocols.DeltaToolCallStart:
 			e.hasToolCalls = true
 			events = append(events, e.toolCallStartChunk(d.Index, d.ID, d.Name))
@@ -248,16 +255,15 @@ func (ResponseEncoder) EncodeResponse(resp *protocols.IRResponse) json.RawMessag
 		if resp.Content != "" {
 			message["content"] = resp.Content
 		}
-		toolCalls := make([]interface{}, 0, len(resp.ToolCalls))
-		for _, tc := range resp.ToolCalls {
-			toolCalls = append(toolCalls, map[string]interface{}{
-				"id":   tc.ID,
-				"type": "function",
-				"function": map[string]interface{}{
-					"name":      tc.Name,
-					"arguments": tc.Arguments,
-				},
-			})
+		sigs := agent.ReadSignatures(resp.Vendor)
+		tcs := resp.ToolCalls
+		toolCalls := make([]any, 0, len(tcs))
+		for _, tc := range tcs {
+			call := map[string]any{"id": tc.ID, "type": "function", "function": map[string]any{"name": tc.Name, "arguments": tc.Arguments}}
+			if sig := sigs[tc.ID]; sig != "" {
+				call["extra_content"] = agent.GoogleExtra(sig)
+			}
+			toolCalls = append(toolCalls, call)
 		}
 		message["tool_calls"] = toolCalls
 	} else {
@@ -291,16 +297,11 @@ func (e *StreamEncoder) reasoningChunk(text string) protocols.SSEEvent {
 }
 
 func (e *StreamEncoder) toolCallStartChunk(index int, callID, name string) protocols.SSEEvent {
-	return e.deltaChunk(map[string]interface{}{
-		"tool_calls": []interface{}{
-			map[string]interface{}{
-				"index":    index,
-				"id":       callID,
-				"type":     "function",
-				"function": map[string]interface{}{"name": name, "arguments": ""},
-			},
-		},
-	})
+	tc := map[string]any{"index": index, "id": callID, "type": "function", "function": map[string]any{"name": name, "arguments": ""}}
+	if sig := e.signatures[index]; sig != "" {
+		tc["extra_content"] = agent.GoogleExtra(sig)
+	}
+	return e.deltaChunk(map[string]any{"tool_calls": []any{tc}})
 }
 
 func (e *StreamEncoder) toolCallArgsChunk(index int, arguments string) protocols.SSEEvent {

@@ -49,12 +49,13 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 		Model      string `json:"model"`
 		StopReason string `json:"stop_reason"`
 		Content    []struct {
-			Type     string          `json:"type"`
-			Text     string          `json:"text,omitempty"`
-			ID       string          `json:"id,omitempty"`
-			Name     string          `json:"name,omitempty"`
-			Input    json.RawMessage `json:"input,omitempty"`
-			Thinking string          `json:"thinking,omitempty"`
+			Type      string          `json:"type"`
+			Text      string          `json:"text,omitempty"`
+			ID        string          `json:"id,omitempty"`
+			Name      string          `json:"name,omitempty"`
+			Input     json.RawMessage `json:"input,omitempty"`
+			Thinking  string          `json:"thinking,omitempty"`
+			Signature string          `json:"signature,omitempty"`
 		} `json:"content"`
 		Usage struct {
 			InputTokens              int             `json:"input_tokens"`
@@ -90,6 +91,11 @@ func (ResponseDecoder) DecodeResponse(body json.RawMessage) (*protocols.IRRespon
 	irResp.StopReason = claudeMapStopReason(resp.StopReason)
 
 	for _, block := range resp.Content {
+		if irResp.Vendor == nil && (block.Signature != "" || block.Type == "redacted_thinking" || block.Type == "server_tool_use" || strings.HasSuffix(block.Type, "_tool_result")) {
+			var native struct{ Content json.RawMessage }
+			_ = json.Unmarshal(body, &native)
+			irResp.Vendor = protocols.IRVendorBag{"claude.content": native.Content}
+		}
 		switch block.Type {
 		case "text":
 			irResp.Content += block.Text

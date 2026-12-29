@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"net/http"
 	"strings"
 )
@@ -90,7 +91,7 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 			tool := map[string]interface{}{
 				"type": "function",
 				"function": map[string]interface{}{
-					"name":       t.Name,
+					"name": t.Name, "strict": t.Strict,
 					"parameters": json.RawMessage(t.Parameters),
 				},
 			}
@@ -129,28 +130,14 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 		req["reasoning_effort"] = effort
 	}
 
-	// Response format
-	if ir.ResponseFormat != nil {
-		switch ir.ResponseFormat.Type {
-		case "json_object":
-			req["response_format"] = map[string]interface{}{"type": "json_object"}
-		case "json_schema":
-			req["response_format"] = map[string]interface{}{
-				"type": "json_schema",
-				"json_schema": map[string]interface{}{
-					"name":   ir.ResponseFormat.Name,
-					"schema": json.RawMessage(ir.ResponseFormat.Schema),
-					"strict": ir.ResponseFormat.Strict,
-				},
-			}
-		}
-	}
-
 	// Stream options
 	if ir.Stream.Enabled {
 		req["stream_options"] = map[string]interface{}{"include_usage": true}
 	}
 
+	if err := agent.Apply(ir, protocols.ProtocolOpenAI, req); err != nil {
+		return nil, err
+	}
 	data, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal openai request: %w", err)
@@ -290,16 +277,15 @@ func encodeOpenAIMessage(msg protocols.IRMessage) ([]interface{}, error) {
 					}
 				}
 			}
-			toolCalls := make([]interface{}, 0, len(tcs))
+			var sigs map[string]string
+			_ = json.Unmarshal(msg.Meta, &sigs)
+			toolCalls := make([]any, 0, len(tcs))
 			for _, tc := range tcs {
-				toolCalls = append(toolCalls, map[string]interface{}{
-					"id":   tc.ID,
-					"type": "function",
-					"function": map[string]interface{}{
-						"name":      tc.Name,
-						"arguments": tc.Arguments,
-					},
-				})
+				call := map[string]any{"id": tc.ID, "type": "function", "function": map[string]any{"name": tc.Name, "arguments": tc.Arguments}}
+				if sig := sigs[tc.ID]; sig != "" {
+					call["extra_content"] = agent.GoogleExtra(sig)
+				}
+				toolCalls = append(toolCalls, call)
 			}
 			result["tool_calls"] = toolCalls
 		}

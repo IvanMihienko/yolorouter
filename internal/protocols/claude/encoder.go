@@ -3,6 +3,7 @@ package claude
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"net/http"
 
 	"github.com/yolorouter/yolorouter/internal/protocols"
@@ -105,7 +106,7 @@ func (RequestEncoder) EncodeRequest(irReq *protocols.IRRequest) (json.RawMessage
 		tools := make([]interface{}, 0, len(irReq.Tools))
 		for _, t := range irReq.Tools {
 			tool := map[string]interface{}{
-				"name": t.Name,
+				"name": t.Name, "strict": t.Strict,
 			}
 			if t.Description != "" {
 				tool["description"] = t.Description
@@ -131,6 +132,9 @@ func (RequestEncoder) EncodeRequest(irReq *protocols.IRRequest) (json.RawMessage
 		}
 	}
 
+	if err := agent.Apply(irReq, protocols.ProtocolClaude, req); err != nil {
+		return nil, err
+	}
 	data, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal claude request: %w", err)
@@ -232,6 +236,7 @@ func encodeClaudeUserMessage(msg protocols.IRMessage) interface{} {
 }
 
 func encodeClaudeAssistantMessage(msg protocols.IRMessage) interface{} {
+	seen := map[string]bool{}
 	var blocks []interface{}
 
 	for _, b := range msg.Content {
@@ -249,6 +254,7 @@ func encodeClaudeAssistantMessage(msg protocols.IRMessage) interface{} {
 				"thinking": v.Thinking,
 			})
 		case protocols.BlockToolUse:
+			seen[v.ID] = true
 			block := map[string]interface{}{
 				"type":  "tool_use",
 				"id":    v.ID,
@@ -260,6 +266,9 @@ func encodeClaudeAssistantMessage(msg protocols.IRMessage) interface{} {
 	}
 
 	for _, tc := range msg.ToolCalls {
+		if seen[tc.ID] {
+			continue
+		}
 		var input json.RawMessage
 		if tc.Arguments != "" {
 			input = json.RawMessage(tc.Arguments)

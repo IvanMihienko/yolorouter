@@ -3,6 +3,7 @@ package responses
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"net/http"
 
 	"github.com/yolorouter/yolorouter/internal/protocols"
@@ -72,6 +73,9 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 		out["tool_choice"] = tc
 	}
 
+	if err := agent.Apply(ir, protocols.ProtocolResponses, out); err != nil {
+		return nil, err
+	}
 	return json.Marshal(out)
 }
 
@@ -213,9 +217,7 @@ func encodeResponsesTools(tools []protocols.IRToolSpec) []map[string]any {
 			"description": t.Description,
 			"parameters":  params,
 		}
-		if t.Strict {
-			item["strict"] = true
-		}
+		item["strict"] = t.Strict
 		out = append(out, item)
 	}
 	return out

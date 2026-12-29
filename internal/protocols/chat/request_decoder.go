@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"math"
 	"strconv"
 	"strings"
@@ -49,6 +50,7 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 		TopLogProbs       *int            `json:"top_logprobs,omitempty"`
 		Tools             json.RawMessage `json:"tools,omitempty"`
 		ToolChoice        json.RawMessage `json:"tool_choice,omitempty"`
+		Parallel          *bool           `json:"parallel_tool_calls"`
 		ResponseFormat    json.RawMessage `json:"response_format,omitempty"`
 		StreamOptions     *struct {
 			IncludeUsage bool `json:"include_usage"`
@@ -77,6 +79,12 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 	// so that egress encoders that only read IRRequest.System (claude, gemini) see them.
 	messages, system := decodeOpenAIMessages(req.Messages)
 	irReq.Messages = messages
+	for _, msg := range messages {
+		if len(msg.Meta) > 0 {
+			irReq.Vendor.Set(agent.Signatures, true)
+			break
+		}
+	}
 	irReq.System = system
 
 	// Generation config
@@ -149,8 +157,21 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 	}
 
 	// Response format
-	if req.ResponseFormat != nil {
+	if req.Parallel != nil {
+		irReq.Vendor.Set("parallel_tool_calls", *req.Parallel)
+	}
+	if req.ResponseFormat != nil && string(req.ResponseFormat) != "null" {
 		irReq.ResponseFormat = decodeOpenAIResponseFormat(req.ResponseFormat)
+		var format struct {
+			Type       string
+			JSONSchema struct{ Description *string } `json:"json_schema"`
+		}
+		if json.Unmarshal(req.ResponseFormat, &format) != nil || irReq.ResponseFormat == nil && format.Type != "text" {
+			agent.Bind(irReq, "response_format")
+		}
+		if format.JSONSchema.Description != nil {
+			irReq.Vendor.Set("agent.description", *format.JSONSchema.Description)
+		}
 	}
 
 	return irReq, nil
@@ -229,6 +250,25 @@ func decodeOpenAIMessages(raw json.RawMessage) ([]protocols.IRMessage, string) {
 			irMsg.Role = protocols.RoleAssistant
 			irMsg.Content = decodeOpenAIAssistantContent(m.Content, m.ReasoningContent)
 			irMsg.ToolCalls = decodeOpenAIToolCalls(m.ToolCalls)
+			var calls []struct {
+				ID    string
+				Extra struct {
+					Google struct {
+						Signature string `json:"thought_signature"`
+					}
+				} `json:"extra_content"`
+			}
+			if json.Unmarshal(m.ToolCalls, &calls) == nil {
+				sigs := map[string]string{}
+				for _, tc := range calls {
+					if sig := tc.Extra.Google.Signature; sig != "" {
+						sigs[tc.ID] = sig
+					}
+				}
+				if len(sigs) > 0 {
+					irMsg.Meta, _ = json.Marshal(sigs)
+				}
+			}
 		default: // "user"
 			irMsg.Role = protocols.RoleUser
 			irMsg.Content = decodeOpenAIUserContent(m.Content)
@@ -376,6 +416,7 @@ func decodeOpenAITools(raw json.RawMessage) []protocols.IRToolSpec {
 			Name        string          `json:"name"`
 			Description string          `json:"description,omitempty"`
 			Parameters  json.RawMessage `json:"parameters,omitempty"`
+			Strict      bool            `json:"strict"`
 		} `json:"function"`
 	}
 	if json.Unmarshal(raw, &tools) != nil {
@@ -393,7 +434,7 @@ func decodeOpenAITools(raw json.RawMessage) []protocols.IRToolSpec {
 		specs = append(specs, protocols.IRToolSpec{
 			Name:        t.Function.Name,
 			Description: t.Function.Description,
-			Parameters:  params,
+			Parameters:  params, Strict: t.Function.Strict,
 		})
 	}
 	return specs
