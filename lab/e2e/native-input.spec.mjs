@@ -35,6 +35,38 @@ function examples() {
   return { messages, expected: expected.join('|') }
 }
 
+// The lab provider only speaks Chat. A Gemini ingress must therefore pass
+// through the IR, and the observed types must be Chat parts, not Gemini parts.
+async function checkTranslatedInput(request, headers, name, stream) {
+  const parts = [{ text: 'inspect' }]
+  const expected = ['user', `text:${hash('inspect')}`]
+  for (const [mimeType, filename, chatKind] of [
+    ['video/mp4', 'check.mp4', 'video_url'],
+    ['application/pdf', 'check.pdf', 'file'],
+    ['image/png', 'red.png', 'image_url'],
+    ['audio/wav', 'check.wav', 'input_audio'],
+  ]) {
+    const bytes = sample(filename)
+    parts.push({ inlineData: { mimeType, data: bytes.toString('base64') } })
+    expected.push(`${chatKind}:${mimeType}:${hash(bytes)}`)
+    parts.push({ text: filename })
+    expected.push(`text:${hash(filename)}`)
+  }
+  const action = stream ? 'streamGenerateContent?alt=sse' : 'generateContent'
+  const result = await request.post(`/v1beta/models/${name}:${action}`, {
+    headers, maxRedirects: 0, data: { contents: [{ role: 'user', parts }] },
+  })
+  expect(result.status()).toBe(200)
+  if (stream) expect(result.headers()['content-type']).toContain('text/event-stream')
+  const events = stream
+    ? (await result.text()).split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => JSON.parse(line.slice(5)))
+    : [await result.json()]
+  const candidates = events.flatMap(event => event.candidates ?? [])
+  const answer = candidates.flatMap(candidate => candidate.content?.parts ?? []).map(part => part.text ?? '').join('')
+  expect(answer).toBe(expected.join('|'))
+  expect(candidates.some(candidate => candidate.finishReason === 'STOP')).toBe(true)
+}
+
 test('public relay preserves ordered mixed attachments and refuses unknown references locally', async ({ request }) => {
   const provider = await login(request, env)
   async function admin(path, data, method = data ? 'POST' : 'GET') {
@@ -78,6 +110,22 @@ test('public relay preserves ordered mixed attachments and refuses unknown refer
       expect((await rejected.json()).error.type).toBe('invalid_request_error')
     }
     expect(await count()).toBe(before + 2)
+    for (const stream of [false, true]) {
+      await test.step(`Gemini to Chat (stream=${stream})`, () => checkTranslatedInput(request, headers, name, stream))
+    }
+    expect(await count()).toBe(before + 4)
+    // A text-only control must be visible to the counter too. Otherwise a
+    // stripped request could slip through the zero-dispatch assertion.
+    const control = await post([{ role: 'user', content: 'control' }], false)
+    expect(control.status()).toBe(200)
+    expect(await count()).toBe(before + 5)
+    await admin(`models/${id}`, { name, input_modalities: ['text', 'image', 'audio', 'file'] }, 'PATCH')
+    const incompatible = await post(messages, true)
+    expect(incompatible.status()).toBe(400)
+    const error = (await incompatible.json()).error
+    expect(error.type).toBe('invalid_request_error')
+    expect(error.message).toMatch(/video/i)
+    expect(await count()).toBe(before + 5)
   } finally {
     try {
       if (keyID) await admin(`api-keys/${keyID}/revoke`, undefined, 'PATCH')

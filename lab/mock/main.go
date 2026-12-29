@@ -90,10 +90,14 @@ func handle(w http.ResponseWriter, r *http.Request) {
 			text = fixtureAnswer(in.Messages)
 		}
 	}
-	if model == "lab-observe" && len(in.Messages) > 0 {
-		if _, ok := in.Messages[len(in.Messages)-1].Content.([]any); ok {
-			observed.Add(1)
-			text = wireEvidence(in.Messages)
+	// Count even empty or text-only requests: a lost attachment must not
+	// make a dispatch invisible to negative tests.
+	if model == "lab-observe" {
+		observed.Add(1)
+		if n := len(in.Messages); n > 0 {
+			if _, ok := in.Messages[n-1].Content.([]any); ok {
+				text = wireEvidence(in.Messages)
+			}
 		}
 	}
 	if numeric {
