@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -224,56 +225,62 @@ func TestIdleReadCloser_FirstByteReceivedSwitchesToIdle(t *testing.T) {
 // TestIdleReadCloser_InterChunkKeepAlive: continuous chunks at intervals
 // shorter than idle must not time out; the stream ends cleanly on EOF.
 func TestIdleReadCloser_InterChunkKeepAlive(t *testing.T) {
-	events := make([]fakeEvent, 0, 6)
-	for range 5 {
-		events = append(events, fakeEvent{delay: 20 * time.Millisecond, data: []byte("a")})
-	}
-	events = append(events, fakeEvent{delay: 5 * time.Millisecond, err: io.EOF})
+	// Run both timers on the same virtual clock: a descheduled producer
+	// must not turn a 20ms fixture gap into a real 50ms idle timeout.
+	synctest.Test(t, func(t *testing.T) {
+		const gap = 20 * time.Millisecond
+		const eofGap = 5 * time.Millisecond
+		events := make([]fakeEvent, 0, 6)
+		for range 5 {
+			events = append(events, fakeEvent{delay: gap, data: []byte("a")})
+		}
+		events = append(events, fakeEvent{delay: eofGap, err: io.EOF})
 
-	fr := newFakeReader(events)
-	r := NewIdleReadCloser(fr, 200*time.Millisecond, 50*time.Millisecond, context.Background())
-	defer closeIdle(r)
+		r := NewIdleReadCloser(newFakeReader(events), 200*time.Millisecond, 50*time.Millisecond, context.Background())
+		defer closeIdle(r)
 
-	buf := make([]byte, 10)
-	total := 0
-	for {
+		buf := make([]byte, 10)
+		for i := range 5 {
+			start := time.Now()
+			n, err := r.Read(buf)
+			require.NoError(t, err, "chunk %d", i+1)
+			require.Equal(t, "a", string(buf[:n]), "chunk %d", i+1)
+			assert.Equal(t, gap, time.Since(start))
+		}
+		start := time.Now()
 		n, err := r.Read(buf)
-		total += n
-		if err != nil {
-			assert.ErrorIs(t, err, io.EOF, "stream should end with io.EOF, not timeout")
-			break
-		}
-		if total > 5 {
-			t.Fatalf("read too many bytes: total=%d", total)
-		}
-	}
-	assert.Equal(t, 5, total, "expected 5 keep-alive chunks to arrive")
+		assert.Zero(t, n)
+		assert.ErrorIs(t, err, io.EOF, "stream should end with io.EOF, not timeout")
+		assert.Equal(t, eofGap, time.Since(start))
+	})
 }
 
 // TestIdleReadCloser_InterChunkTimeout: a gap exceeding idle after the first
 // chunk must surface ErrIdleTimeout.
 func TestIdleReadCloser_InterChunkTimeout(t *testing.T) {
-	fr := newFakeReader([]fakeEvent{
-		{delay: 5 * time.Millisecond, data: []byte("first")},
-		{delay: 500 * time.Millisecond, data: []byte("second")},
+	synctest.Test(t, func(t *testing.T) {
+		const idle = 50 * time.Millisecond
+		fr := newFakeReader([]fakeEvent{
+			{delay: 5 * time.Millisecond, data: []byte("first")},
+			{delay: 500 * time.Millisecond, data: []byte("second")},
+		})
+		r := NewIdleReadCloser(fr, 500*time.Millisecond, idle, context.Background())
+		defer closeIdle(r)
+
+		buf := make([]byte, 100)
+		n, err := r.Read(buf)
+		require.NoError(t, err)
+		require.Equal(t, "first", string(buf[:n]))
+
+		start := time.Now()
+		n, err = r.Read(buf)
+		assert.Zero(t, n)
+		assert.ErrorIs(t, err, ErrIdleTimeout)
+		assert.Equal(t, idle, time.Since(start))
+
+		closeIdle(r)
+		assertExited(t, r)
 	})
-	r := NewIdleReadCloser(fr, 500*time.Millisecond, 50*time.Millisecond, context.Background())
-	defer closeIdle(r)
-
-	buf := make([]byte, 100)
-	_, err := r.Read(buf)
-	require.NoError(t, err)
-
-	start := time.Now()
-	_, err = r.Read(buf)
-	elapsed := time.Since(start)
-
-	assert.ErrorIs(t, err, ErrIdleTimeout)
-	assert.GreaterOrEqual(t, elapsed, 40*time.Millisecond)
-	assert.Less(t, elapsed, 300*time.Millisecond)
-
-	closeIdle(r)
-	assertExited(t, r)
 }
 
 // -------- EOF / underlying error --------

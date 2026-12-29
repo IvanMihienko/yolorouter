@@ -1,0 +1,88 @@
+{
+  "packages": {
+    "anthropic": "2.25.0",
+    "google-genai": "3.12.0",
+    "openai": "3.76.1"
+  },
+  "requests": [
+    {
+      "body": {
+        "max_completion_tokens": 64,
+        "messages": [
+          {
+            "content": "ping",
+            "role": "user"
+          }
+        ],
+        "model": "lab-sdk-fixture"
+      },
+      "path": "/v1/chat/completions"
+    },
+    {
+      "body": {
+        "max_completion_tokens": 64,
+        "messages": [
+          {
+            "content": "ping",
+            "role": "user"
+          }
+        ],
+        "model": "lab-sdk-fixture",
+        "provider": {
+          "require_parameters": true
+        }
+      },
+      "path": "/v1/chat/completions"
+    },
+    {
+      "body": {
+        "input": [
+          {
+            "content": "ping",
+            "role": "user"
+          }
+        ],
+        "max_output_tokens": 64,
+        "model": "lab-sdk-fixture",
+        "storage_routing": {
+          "routing_key": "lab-only"
+        },
+        "store": false
+      },
+      "path": "/v1/responses"
+    },
+    {
+      "anthropic-version": "2026-10-21",
+      "body": {
+        "max_tokens": 64,
+        "messages": [
+          {
+            "content": "ping",
+            "role": "user"
+          }
+        ],
+        "model": "lab-sdk-fixture",
+        "speed": "standard"
+      },
+      "path": "/v1/messages"
+    },
+    {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "ping"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 64
+        }
+      },
+      "path": "/v1/models/lab-sdk-fixture:generateContent"
+    }
+  ]
+}

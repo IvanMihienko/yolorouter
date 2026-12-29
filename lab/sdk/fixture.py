@@ -19,6 +19,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         self.server.observed.append(self.path)
+        if self.server.capture is not None:
+            request = {'path': self.path, 'body': body}
+            if 'anthropic-version' in self.headers:
+                request['anthropic-version'] = self.headers['anthropic-version']
+            self.server.capture.append(request)
         model = 'lab-sdk-fixture'
         text = 'PONG'
         usage = dict(input_tokens=4, output_tokens=2, total_tokens=6)
@@ -84,14 +89,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def fixture():
+def fixture(expected=DISPATCHES, capture=None):
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
         server.observed = []
+        server.capture = capture
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:
             yield server.server_port, 'lab-sdk-fixture', 'synthetic-only'
-            require(len(server.observed) == DISPATCHES, 'unexpected fixture dispatch count')
+            require(len(server.observed) == expected, 'unexpected fixture dispatch count')
         finally:
             server.shutdown()
             thread.join()

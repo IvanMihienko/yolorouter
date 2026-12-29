@@ -37,14 +37,15 @@ func (ResponseEncoder) EncodeResponse(resp *protocols.IRResponse) json.RawMessag
 
 // StreamEncoder encodes IR deltas into Gemini SSE format.
 type StreamEncoder struct {
-	usage      protocols.IRUsage
-	model      string
-	sawTool    bool
-	tools      map[int]*streamTool
-	pending    []*streamTool
-	signatures map[int]string
-	stopReason string
-	hasStop    bool
+	usage         protocols.IRUsage
+	model         string
+	sawTool       bool
+	malformedTool bool
+	tools         map[int]*streamTool
+	pending       []*streamTool
+	signatures    map[int]string
+	stopReason    string
+	hasStop       bool
 }
 
 type streamTool struct {
@@ -59,19 +60,21 @@ func (e *StreamEncoder) flushTools(done bool) []protocols.SSEEvent {
 	for len(e.pending) > 0 {
 		tool := e.pending[0]
 		args := strings.TrimSpace(tool.args.String())
-		if args == "" && done {
+		if tool.args.Len() == 0 && done {
 			args = "{}"
 		}
-		if !strings.HasSuffix(args, "}") || !json.Valid([]byte(args)) {
+		if strings.TrimSpace(tool.start.Name) == "" || !strings.HasPrefix(args, "{") || !strings.HasSuffix(args, "}") || !json.Valid([]byte(args)) {
 			break
 		}
 		tc := tool.start
 		events = append(events, geminiPartChunk(functionPart(tc.ID, tc.Name, json.RawMessage(args), e.signatures[tc.Index]), e.model))
 		e.pending = e.pending[1:]
-		delete(e.tools, tc.Index)
+		e.tools[tc.Index] = nil // Emitted: reject any later non-empty argument or conflicting metadata.
+		tool.args.Reset()
 	}
 	return events
 }
+
 func NewStreamEncoder() *StreamEncoder {
 	return &StreamEncoder{
 		tools: make(map[int]*streamTool), signatures: make(map[int]string),
@@ -95,8 +98,17 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 			// Codex / Claude codec paths.
 			events = append(events, geminiThoughtChunk(d.Text, e.model))
 		case agent.SignatureDelta:
+			tool, known := e.tools[d.Index]
+			previous := e.signatures[d.Index]
+			if (previous != "" || (known && tool == nil)) && d.Signature != previous {
+				e.malformedTool = true
+			}
 			e.signatures[d.Index] = d.Signature
 		case protocols.DeltaToolCallStart:
+			if _, known := e.tools[d.Index]; known {
+				e.malformedTool = true
+				continue
+			}
 			e.sawTool = true
 			tool := &streamTool{start: d}
 			e.tools[d.Index] = tool
@@ -105,6 +117,8 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 			if tool := e.tools[d.Index]; tool != nil {
 				tool.args.WriteString(d.Arguments)
 				events = append(events, e.flushTools(false)...)
+			} else if strings.TrimSpace(d.Arguments) != "" {
+				e.malformedTool = true
 			}
 		case protocols.DeltaUsage:
 			// Field-level merge (via IRUsage.Merge): avoids a later completion-only
@@ -132,6 +146,11 @@ func (e *StreamEncoder) EncodeDone() []protocols.SSEEvent {
 		return nil
 	}
 	finishReason := mapToGeminiFinishReason(e.stopReason, e.sawTool)
+	// The relay checks this terminal before committing a blocked queue as
+	// a successful turn, even if later calls are individually valid.
+	if (len(e.pending) > 0 || e.malformedTool) && !protocols.IRStopReasonIsAbnormal(e.stopReason) {
+		finishReason = protocols.GeminiMalformedFunctionCall
+	}
 	usageMeta := buildGeminiUsage(e.usage)
 	finishChunk := map[string]interface{}{
 		"candidates": []interface{}{

@@ -573,7 +573,7 @@ func TestRoundTrip_ResponsesToClaude(t *testing.T) {
 			{"role": "assistant", "content": "Hi!"},
 			{"role": "user", "content": "How are you?"}
 		],
-		"tools": [{"type": "function", "name": "test_fn", "parameters": {"type": "object"}}],
+		"tools": [{"type": "function", "name": "test_fn", "strict": false, "parameters": {"type": "object"}}],
 		"temperature": 0.7
 	}`)
 

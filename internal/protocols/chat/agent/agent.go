@@ -58,6 +58,21 @@ func Apply(r *p.IRRequest, target p.ProtocolID, out map[string]any) error {
 }
 
 func apply(r *p.IRRequest, target p.ProtocolID, out map[string]any) error {
+	if r.SourceProtocol == string(p.ProtocolOpenAI) {
+		store := r.Vendor["chat.store"]
+		switch {
+		case target == p.ProtocolOpenAI:
+			if store != nil {
+				out["store"] = store
+			}
+		case target == p.ProtocolResponses && (store == nil || string(store) == "false"):
+			// Responses defaults to storing results. A Chat request that
+			// didn't opt in must not acquire that default in translation.
+			out["store"] = false
+		case store != nil:
+			return fmt.Errorf("cannot preserve Chat store on %s", target)
+		}
+	}
 	if r.Vendor["gemini.responseSchema"] != nil && target != p.ProtocolGemini {
 		return fmt.Errorf("gemini responseSchema is not JSON Schema")
 	}

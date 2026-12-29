@@ -1,12 +1,10 @@
 package responses
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"github.com/yolorouter/yolorouter/internal/protocols"
-	"hash"
 	"strings"
 )
 
@@ -14,6 +12,7 @@ import (
 // Deliberately carries no raw payload: prompt fragments, tool arguments and other sensitive
 // content must not leak into application logs. The handler only needs the error to route
 var (
+	errResponsesTool             = errors.New("invalid or conflicting responses function call")
 	errResponsesStreamFailed     = errors.New("upstream responses stream failed (response.failed event)")
 	errResponsesStreamErrorEvent = errors.New("upstream responses stream error event")
 )
@@ -28,25 +27,34 @@ var (
 type StreamDecoder struct {
 	// whether message_start was already emitted
 	startEmitted bool
-	// call_id of the currently active function_call item (indexed by output_index)
-	activeFunctionCalls map[int]functionCallState
-	usage               protocols.IRUsage
-	usageEmitted        bool
-	doneEmitted         bool
-	upstreamErr         error
+	// Wire positions include non-tool items. IR indices count only calls.
+	calls         []*functionCallState
+	byOutput      map[int]*functionCallState
+	byItem        map[string]*functionCallState
+	byCall        map[string]*functionCallState
+	argumentBytes int
+	usage         protocols.IRUsage
+	usageEmitted  bool
+	doneEmitted   bool
+	upstreamErr   error
 }
 
 type functionCallState struct {
-	Index  int
-	ItemID string
-	Prefix hash.Hash
-	Sent   int
-	Final  bool
+	start      protocols.DeltaToolCallStart
+	output     *int
+	itemID     string
+	args       strings.Builder
+	final      bool
+	valid      bool
+	incomplete bool
+	digest     [sha256.Size]byte
 }
 
 func NewStreamDecoder() *StreamDecoder {
 	return &StreamDecoder{
-		activeFunctionCalls: make(map[int]functionCallState),
+		byOutput: make(map[int]*functionCallState),
+		byItem:   make(map[string]*functionCallState),
+		byCall:   make(map[string]*functionCallState),
 	}
 }
 
@@ -58,18 +66,19 @@ type responsesStreamEventWire struct {
 	Delta    string            `json:"delta,omitempty"`
 	Text     string            `json:"text,omitempty"`
 	// index fields (used by events such as function_call_arguments.delta)
-	OutputIndex *int   `json:"output_index,omitempty"`
-	ItemID      string `json:"item_id,omitempty"`
-	CallID      string `json:"call_id,omitempty"`
-	Name        string `json:"name,omitempty"`
-	Arguments   string `json:"arguments,omitempty"`
+	OutputIndex *int            `json:"output_index,omitempty"`
+	ItemID      string          `json:"item_id,omitempty"`
+	CallID      string          `json:"call_id,omitempty"`
+	Name        string          `json:"name,omitempty"`
+	Arguments   json.RawMessage `json:"arguments,omitempty"`
 }
 
 type responsesRespMin struct {
-	ID     string          `json:"id,omitempty"`
-	Model  string          `json:"model,omitempty"`
-	Status string          `json:"status,omitempty"`
-	Usage  *responsesUsage `json:"usage,omitempty"`
+	Output []responsesItemMin `json:"output,omitempty"`
+	ID     string             `json:"id,omitempty"`
+	Model  string             `json:"model,omitempty"`
+	Status string             `json:"status,omitempty"`
+	Usage  *responsesUsage    `json:"usage,omitempty"`
 	Error  *struct {
 		Code    string `json:"code,omitempty"`
 		Message string `json:"message,omitempty"`
@@ -80,10 +89,12 @@ type responsesRespMin struct {
 }
 
 type responsesItemMin struct {
-	Type   string `json:"type,omitempty"`
-	ID     string `json:"id,omitempty"`
-	CallID string `json:"call_id,omitempty"`
-	Name   string `json:"name,omitempty"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+	Status    string          `json:"status,omitempty"`
+	Type      string          `json:"type,omitempty"`
+	ID        string          `json:"id,omitempty"`
+	CallID    string          `json:"call_id,omitempty"`
+	Name      string          `json:"name,omitempty"`
 }
 
 // DecodeChunk parses one SSE data line (with any "data: " prefix already stripped) into IR
@@ -114,6 +125,13 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 	// Once the upstream has explicitly failed (response.failed / error event), stop emitting any
 	// further deltas — this prevents a later "success terminator" frame such as response.done
 	if d.upstreamErr != nil {
+		// Keep terminal accounting even if an earlier tool event failed.
+		if d.upstreamErr == errResponsesTool {
+			switch evt.Type {
+			case "response.completed", "response.done", "response.failed", "response.incomplete":
+				return d.appendUsageDelta(nil, evt.Response), nil
+			}
+		}
 		return nil, nil
 	}
 
@@ -123,24 +141,20 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 			out = append(out, protocols.DeltaMessageStart{ID: evt.Response.ID, Model: evt.Response.Model})
 			d.startEmitted = true
 		}
-	case "response.output_item.added":
-		// a function_call item is starting: record its call_id and name
-		if evt.Item != nil && evt.Item.Type == "function_call" {
-			idx := -1
-			if evt.OutputIndex != nil {
-				idx = *evt.OutputIndex
-			}
-			if _, exists := d.activeFunctionCalls[idx]; exists {
+	case "response.output_item.added", "response.output_item.done":
+		if evt.Item != nil && evt.Item.Type == "function_call" && !d.doneEmitted {
+			item := *evt.Item
+			if (evt.ItemID != "" && item.ID != "" && evt.ItemID != item.ID) || (evt.CallID != "" && item.CallID != "" && evt.CallID != item.CallID) {
+				d.failStreamWith(errResponsesTool)
 				break
 			}
-			// output_index counts reasoning and messages too. Tool indices are dense.
-			call := functionCallState{Index: len(d.activeFunctionCalls), ItemID: evt.Item.ID, Prefix: sha256.New()}
-			d.activeFunctionCalls[idx] = call
-			out = append(out, protocols.DeltaToolCallStart{
-				ID:    evt.Item.CallID,
-				Name:  evt.Item.Name,
-				Index: call.Index,
-			})
+			if item.ID == "" {
+				item.ID = evt.ItemID
+			}
+			if item.CallID == "" {
+				item.CallID = evt.CallID
+			}
+			out = d.functionItem(out, evt.OutputIndex, item, evt.Type == "response.output_item.done")
 		}
 	case "response.output_text.delta":
 		if evt.Delta != "" {
@@ -151,44 +165,27 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 			out = append(out, protocols.DeltaThinking{Text: evt.Delta})
 		}
 	case "response.function_call_arguments.delta", "response.function_call_arguments.done":
-		idx := -1
-		if evt.OutputIndex != nil {
-			idx = *evt.OutputIndex
-		}
-		call, ok := d.activeFunctionCalls[idx]
-		if !ok {
+		if d.doneEmitted {
 			break
 		}
-		// Deltas have already reached the client. A final snapshot can only
-		// complete that exact prefix; never append a second copy or silently
-		// accept a conflicting argument. Retain a digest, not the argument body.
-		if call.ItemID != "" && evt.ItemID != "" && evt.ItemID != call.ItemID {
-			d.failStream()
+		item := responsesItemMin{ID: evt.ItemID, CallID: evt.CallID, Name: evt.Name, Arguments: evt.Arguments}
+		call := d.lookupCall(evt.OutputIndex, item)
+		if call == nil {
+			d.failStreamWith(errResponsesTool)
 			break
 		}
-		args := evt.Delta
 		if evt.Type == "response.function_call_arguments.done" {
-			if len(evt.Arguments) < call.Sent || (call.Final && len(evt.Arguments) != call.Sent) {
-				d.failStream()
+			out = d.snapshot(out, call, evt.Arguments)
+		} else if evt.Delta != "" {
+			// Bound buffered fragments to the non-stream IR response budget.
+			d.argumentBytes += len(evt.Delta)
+			if call.final || d.argumentBytes > 32<<20 {
+				d.failStreamWith(errResponsesTool)
 				break
 			}
-			prefix := sha256.Sum256([]byte(evt.Arguments[:call.Sent]))
-			if !bytes.Equal(prefix[:], call.Prefix.Sum(nil)) {
-				d.failStream()
-				break
-			}
-			args = evt.Arguments[call.Sent:]
-			call.Final = true
-		} else if call.Final && args != "" {
-			d.failStream()
-			break
+			call.args.WriteString(evt.Delta)
+			out = append(out, protocols.DeltaToolCallArgs{Index: call.start.Index, Arguments: evt.Delta})
 		}
-		if args != "" {
-			_, _ = call.Prefix.Write([]byte(args))
-			call.Sent += len(args)
-			out = append(out, protocols.DeltaToolCallArgs{Index: call.Index, Arguments: args})
-		}
-		d.activeFunctionCalls[idx] = call
 	case "response.completed":
 		out = d.appendUsageDelta(out, evt.Response)
 		out = d.appendTerminal(out, evt.Response)
@@ -232,9 +229,124 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 	return out, nil
 }
 
-// Finish is called when the stream ends. If an upstream failure/error event was captured
-// mid-stream, it returns that error; the IR pipeline propagates it back to the handler so the
+// An explicit output_index and both IDs must agree. Never collapse unrelated
+// index-less calls into one sentinel slot, or bind an argument by name alone.
+func (d *StreamDecoder) lookupCall(idx *int, item responsesItemMin) *functionCallState {
+	c := d.byItem[item.ID]
+	if c == nil {
+		c = d.byCall[item.CallID]
+	}
+	if c == nil && idx != nil {
+		c = d.byOutput[*idx]
+	}
+	if c == nil {
+		return nil
+	}
+	if idx != nil {
+		existing := d.byOutput[*idx]
+		if (c.output != nil && *idx != *c.output) || (existing != nil && existing != c) {
+			d.failStreamWith(errResponsesTool)
+			return nil
+		}
+	}
+	if (item.ID != "" && c.itemID != "" && item.ID != c.itemID) ||
+		(item.CallID != "" && item.CallID != c.start.ID) || (item.Name != "" && item.Name != c.start.Name) {
+		d.failStreamWith(errResponsesTool)
+		return nil
+	}
+	if idx != nil {
+		c.output = idx
+		d.byOutput[*idx] = c
+	}
+	if item.ID != "" {
+		c.itemID = item.ID
+		d.byItem[item.ID] = c
+	}
+	return c
+}
+
+func (d *StreamDecoder) functionItem(out []protocols.IRStreamDelta, idx *int, item responsesItemMin, done bool) []protocols.IRStreamDelta {
+	c := d.lookupCall(idx, item)
+	if d.upstreamErr != nil {
+		return out
+	}
+	if c == nil {
+		if item.CallID == "" || strings.TrimSpace(item.Name) == "" {
+			d.failStreamWith(errResponsesTool)
+			return out
+		}
+		c = &functionCallState{start: protocols.DeltaToolCallStart{Index: len(d.calls), ID: item.CallID, Name: item.Name}, output: idx, itemID: item.ID}
+		d.calls = append(d.calls, c)
+		if idx != nil {
+			d.byOutput[*idx] = c
+		}
+		if item.ID != "" {
+			d.byItem[item.ID] = c
+		}
+		d.byCall[item.CallID] = c
+		out = append(out, c.start)
+	}
+	if done && item.Status != "" && item.Status != "completed" {
+		c.incomplete = true
+	}
+	if done && item.Arguments != nil {
+		out = d.snapshot(out, c, item.Arguments)
+	}
+	return out
+}
+
+func validArguments(args string) bool {
+	return strings.HasPrefix(strings.TrimSpace(args), "{") && json.Valid([]byte(args))
+}
+
+// The three final snapshot sources all seal the same byte stream. Keep the
+// unfinished JSON for validation on delta-only streams, then only a digest.
+func (d *StreamDecoder) snapshot(out []protocols.IRStreamDelta, c *functionCallState, raw json.RawMessage) []protocols.IRStreamDelta {
+	var args string
+	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &args) != nil {
+		d.failStreamWith(errResponsesTool)
+		return out
+	}
+	digest := sha256.Sum256([]byte(args))
+	if c.final {
+		if digest != c.digest {
+			d.failStreamWith(errResponsesTool)
+		}
+		return out
+	}
+	suffix, ok := strings.CutPrefix(args, c.args.String())
+	if !ok {
+		d.failStreamWith(errResponsesTool)
+		return out
+	}
+	c.final = true
+	c.digest = digest
+	c.valid = validArguments(args)
+	d.argumentBytes -= c.args.Len()
+	c.args.Reset()
+	if suffix != "" {
+		out = append(out, protocols.DeltaToolCallArgs{Index: c.start.Index, Arguments: suffix})
+	}
+	return out
+}
+
+// A declared truncation may contain partial JSON; a clean completion may not.
+func (d *StreamDecoder) validCalls() bool {
+	for _, c := range d.calls {
+		if !c.final {
+			c.valid = validArguments(c.args.String())
+		}
+		if c.incomplete || !c.valid {
+			return false
+		}
+	}
+	return true
+}
+
 func (d *StreamDecoder) Finish() ([]protocols.IRStreamDelta, error) {
+	if !d.doneEmitted && d.upstreamErr == nil && !d.validCalls() {
+		d.failStreamWith(errResponsesTool)
+	}
 	return nil, d.upstreamErr
 }
 
@@ -376,6 +488,30 @@ func (d *StreamDecoder) appendTerminal(out []protocols.IRStreamDelta, resp *resp
 		// completed / absent / unknown. Absent is the common case: most
 		// upstreams' terminal event carries no status, and the field is not in
 		// the Response schema's required list.
+		if d.doneEmitted {
+			return out
+		}
+		if resp != nil {
+			for i, item := range resp.Output {
+				if item.Type != "function_call" {
+					continue
+				}
+				// The terminal array may omit earlier non-tool items. Its position
+				// is only a fallback when the item carries no identifying IDs.
+				var idx *int
+				if item.ID == "" && item.CallID == "" {
+					idx = &i
+				}
+				out = d.functionItem(out, idx, item, true)
+				if d.upstreamErr != nil {
+					return out
+				}
+			}
+		}
+		if !d.validCalls() {
+			d.failStreamWith(errResponsesTool)
+			return out
+		}
 		return d.appendDone(out, "stop")
 	}
 }

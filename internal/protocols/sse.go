@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 )
@@ -79,6 +80,10 @@ func SSEDataPayload(line string) (payload string, ok bool) {
 // forwarder can rewrite the payload and put the provider's own framing
 // back untouched.
 func SSEDataPayloadStart(line []byte) (start int, ok bool) {
+	// Without a colon the whole line is the field name and the value is empty.
+	if string(line) == "data" || string(line) == "data\n" || string(line) == "data\r\n" {
+		return len("data"), true
+	}
 	const prefix = "data:"
 	if len(line) < len(prefix) || string(line[:len(prefix)]) != prefix {
 		return 0, false
@@ -91,8 +96,7 @@ func SSEDataPayloadStart(line []byte) (start int, ok bool) {
 }
 
 // SSEScanner returns LF-terminated lines, including directives and blank lines.
-// A complete JSON line is available immediately, even from providers that omit
-// separators. Only a fragmented value needs to wait for the rest of its event.
+// Use Scan for immediate lines or ScanJSON for event-validated JSON relays.
 // Both the physical lines and the accumulated event are bounded.
 type SSEScanner struct {
 	lines             *bufio.Scanner
@@ -100,6 +104,7 @@ type SSEScanner struct {
 	protocol          ProtocolID
 	limit, size       int
 	line, pending     []byte
+	first, fields     []byte // reusable scratch for the current event
 	terminal, stopped bool
 	err               error
 }
@@ -110,7 +115,7 @@ func NewSSEScanner(r io.Reader, protocol ProtocolID, limit int) *SSEScanner {
 	return &SSEScanner{lines: lines, protocol: protocol, limit: limit}
 }
 
-// Bytes is valid until the next Scan.
+// Bytes is valid until the next Scan or ScanJSON.
 func (s *SSEScanner) Bytes() []byte { return s.line }
 func (s *SSEScanner) Err() error    { return s.err }
 
@@ -136,7 +141,16 @@ func (s *SSEScanner) readLine() []byte {
 	return line
 }
 
-func (s *SSEScanner) Scan() bool {
+// Scan preserves the line-oriented API for non-relay readers: return complete
+// lines immediately and replay malformed fragments as received.
+func (s *SSEScanner) Scan() bool { return s.scan(false) }
+
+// ScanJSON returns lines for a JSON relay. Wait for the event boundary before
+// exposing any data: even a complete JSON object can be just the first field
+// of an invalid event. Never decode, bill or forward fragments independently.
+func (s *SSEScanner) ScanJSON() bool { return s.scan(true) }
+
+func (s *SSEScanner) scan(strict bool) bool {
 	if s.stopped {
 		return false
 	}
@@ -153,8 +167,8 @@ func (s *SSEScanner) Scan() bool {
 		}
 		if start, ok := SSEDataPayloadStart(s.line); ok {
 			payload := bytes.TrimSpace(s.line[start:])
-			if len(payload) > 0 && (payload[0] == '{' || payload[0] == '[') && string(payload) != "[DONE]" && !json.Valid(payload) {
-				s.line = s.joinData(start)
+			if strict || len(payload) == 0 || (string(payload) != "[DONE]" && !json.Valid(payload)) {
+				s.line = s.joinData(start, strict)
 				if s.line == nil {
 					return false
 				}
@@ -166,48 +180,99 @@ func (s *SSEScanner) Scan() bool {
 	if len(s.line) == 1 {
 		s.stopped = s.terminal
 	} else if start, ok := SSEDataPayloadStart(s.line); ok {
-		s.terminal = isSSETerminal(s.protocol, bytes.TrimSpace(s.line[start:]))
+		data := bytes.TrimSpace(s.line[start:])
+		if strict && (s.protocol == ProtocolOpenAI || s.protocol == ProtocolGemini) && streamErrorEnvelope(data) {
+			s.pending = nil
+			s.err = errors.New("upstream sent a stream error event")
+			return false
+		}
+		s.terminal = isSSETerminal(s.protocol, data)
 	}
 	return true
 }
 
-// Join data fields with SSE's literal newline, not string concatenation: a
-// split inside a JSON string must not silently become a different valid value.
-// Keep interleaved comments and directives, and replay malformed input as-is.
-func (s *SSEScanner) joinData(start int) []byte {
-	first := bytes.Clone(s.line)
-	var raw, fields, joined []byte
+// Chat and Gemini do not report an inline error via their stream decoders.
+// A later [DONE] must not turn it into a successful completion. Do not copy
+// the upstream message into the error returned to the gateway.
+func streamErrorEnvelope(data []byte) bool {
+	if !bytes.Contains(data, []byte(`"error"`)) && !bytes.Contains(data, []byte(`\u`)) {
+		return false
+	}
+	var event struct {
+		Error json.RawMessage `json:"error"`
+	}
+	return json.Unmarshal(data, &event) == nil && len(event.Error) > 0 && string(event.Error) != "null"
+}
+
+// collectData consumes at most the current event. readLine supplies one LF
+// per field (even an empty one); remove only the last LF. Keep directives
+// for forwarding and, in line mode only, raw fragments for verbatim replay.
+func (s *SSEScanner) collectData(start int, strict bool) (data, raw []byte, multiline bool) {
+	s.first = append(s.first[:0], s.line...)
+	data = s.first[start:]
+	s.fields = s.fields[:0]
 	for {
 		line := s.readLine()
 		if line == nil {
-			if s.err == bufio.ErrTooLong {
-				return nil
-			}
 			break
 		}
-		raw = append(raw, line...)
+		if !strict {
+			raw = append(raw, line...)
+		}
 		if k, ok := SSEDataPayloadStart(line); ok {
-			if joined == nil {
-				joined = bytes.Clone(first[start:])
+			if !multiline {
+				data = bytes.Clone(data)
+				multiline = true
 			}
-			joined = append(joined, line[k:]...)
+			data = append(data, line[k:]...)
 		} else {
-			fields = append(fields, line...)
+			s.fields = append(s.fields, line...)
 		}
 		if len(line) == 1 {
 			break
 		}
 	}
-	if joined != nil {
+	return data[:len(data)-1], raw, multiline
+}
+
+func (s *SSEScanner) joinData(start int, strict bool) []byte {
+	data, raw, multiline := s.collectData(start, strict)
+	if s.err == bufio.ErrTooLong {
+		return nil
+	}
+	s.pending = s.fields
+	payload := bytes.TrimSpace(data)
+	if !multiline {
+		if !strict || len(payload) == 0 || string(payload) == "[DONE]" || json.Valid(data) {
+			return s.first
+		}
+	} else {
 		var compact bytes.Buffer
-		compact.Write(first[:start])
-		if json.Compact(&compact, joined) == nil {
-			s.pending = fields
+		// A colonless 'data' field is empty; it needs a colon to carry JSON.
+		if start == len("data") {
+			compact.WriteString("data:")
+		} else {
+			compact.Write(s.first[:start])
+		}
+		// Compact only after joining: a literal LF inside a string or number
+		// is a syntax error, never an escape sequence or an invitation to splice.
+		if len(payload) == 0 || string(payload) == "[DONE]" {
+			compact.Write(payload)
+			return append(compact.Bytes(), '\n')
+		}
+		if json.Compact(&compact, data) == nil {
 			return append(compact.Bytes(), '\n')
 		}
 	}
-	s.pending = raw
-	return first
+	if !strict {
+		s.pending = raw
+		return s.first
+	}
+	s.pending = nil
+	if s.err == nil {
+		s.err = errors.New("invalid JSON in upstream SSE event")
+	}
+	return nil
 }
 
 // A wire terminal is not an IR DeltaDone: Chat finish_reason can precede

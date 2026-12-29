@@ -447,6 +447,7 @@ func r01Request(t *testing.T, wire string, calls []r01Call) []byte {
 	case "responses":
 		key = "input"
 		fn["type"] = "function"
+		fn["strict"] = false
 		body["tools"] = []obj{fn}
 		for _, c := range calls {
 			history = append(history, obj{"type": "function_call", "call_id": c.id, "name": c.name, "arguments": c.args})

@@ -77,15 +77,11 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 	if req.Parallel != nil {
 		irReq.Vendor.Set("parallel_tool_calls", *req.Parallel)
 	}
-	var items, tools []struct{ Type string }
+	var items []struct{ Type string }
 	_ = json.Unmarshal(req.Input, &items)
-	_ = json.Unmarshal(req.Tools, &tools)
-	bound := req.Previous != "" || req.Conversation != nil && string(req.Conversation) != "null"
-	for _, t := range tools {
-		if t.Type != "function" {
-			bound = true
-		}
-	}
+	tools, nativeTools := decodeResponsesTools(req.Tools)
+	irReq.Tools = tools
+	bound := nativeTools || req.Previous != "" || req.Conversation != nil && string(req.Conversation) != "null"
 	for _, item := range items {
 		switch item.Type {
 		case "", "message", "function_call", "function_call_output":
@@ -104,14 +100,6 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 			irReq.System = systemFromInput + "\n\n" + irReq.System
 		} else {
 			irReq.System = systemFromInput
-		}
-	}
-
-	// tools
-	if len(req.Tools) > 0 {
-		tools, err := decodeResponsesTools(req.Tools)
-		if err == nil {
-			irReq.Tools = tools
 		}
 	}
 
@@ -344,33 +332,43 @@ func extractTextFromResponsesContent(raw json.RawMessage) string {
 	return ""
 }
 
-func decodeResponsesTools(raw json.RawMessage) ([]protocols.IRToolSpec, error) {
+// decodeResponsesTools reports whether any declaration needs its native
+// contract. Responses can try strict normalization when strict is omitted,
+// then fall back to non-strict. Neither explicit boolean captures that.
+func decodeResponsesTools(raw json.RawMessage) (specs []protocols.IRToolSpec, native bool) {
+	if raw == nil {
+		return nil, false
+	}
 	var tools []struct {
 		Type        string          `json:"type"`
 		Name        string          `json:"name,omitempty"`
 		Description string          `json:"description,omitempty"`
 		Parameters  json.RawMessage `json:"parameters,omitempty"`
-		Strict      bool            `json:"strict"`
+		Strict      *bool           `json:"strict"`
 	}
 	if err := json.Unmarshal(raw, &tools); err != nil {
-		return nil, err
+		return nil, true
 	}
-	var out []protocols.IRToolSpec
 	for _, t := range tools {
 		if t.Type != "function" {
+			native = true
 			continue
+		}
+		if t.Strict == nil {
+			native = true
 		}
 		params := t.Parameters
 		if len(params) == 0 || string(params) == "null" {
 			params = json.RawMessage(`{"type":"object","properties":{}}`)
 		}
-		out = append(out, protocols.IRToolSpec{
+		specs = append(specs, protocols.IRToolSpec{
 			Name:        t.Name,
 			Description: t.Description,
-			Parameters:  params, Strict: t.Strict,
+			Parameters:  params,
+			Strict:      t.Strict != nil && *t.Strict,
 		})
 	}
-	return out, nil
+	return specs, native
 }
 
 func decodeResponsesToolChoice(raw json.RawMessage) (protocols.IRToolChoice, string) {

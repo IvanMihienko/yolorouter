@@ -51,6 +51,7 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 		Tools             json.RawMessage `json:"tools,omitempty"`
 		ToolChoice        json.RawMessage `json:"tool_choice,omitempty"`
 		Parallel          *bool           `json:"parallel_tool_calls"`
+		Store             json.RawMessage `json:"store"`
 		ResponseFormat    json.RawMessage `json:"response_format,omitempty"`
 		StreamOptions     *struct {
 			IncludeUsage bool `json:"include_usage"`
@@ -154,6 +155,10 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 			BudgetTokens: &budget,
 			Effort:       req.ReasoningEffort,
 		}
+	}
+
+	if req.Store != nil {
+		irReq.Vendor["chat.store"] = req.Store
 	}
 
 	// Response format

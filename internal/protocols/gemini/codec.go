@@ -77,6 +77,11 @@ func (d RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStre
 	// Tool config
 	if req.ToolConfig != nil && req.ToolConfig.FunctionCallingConfig != nil {
 		cfg := req.ToolConfig.FunctionCallingConfig
+		// Required alone would allow every declaration, including excluded
+		// functions. Only ANY with a single name has a named IR equivalent.
+		if !bound && len(cfg.AllowedFunctionNames) > 0 && (cfg.Mode != "ANY" || len(cfg.AllowedFunctionNames) != 1) {
+			agent.Bind(irReq, "tools", "toolConfig")
+		}
 		switch cfg.Mode {
 		case "NONE":
 			irReq.ToolChoice = protocols.ToolChoiceNone

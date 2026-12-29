@@ -8,6 +8,7 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -151,7 +152,23 @@ def sources(data):
     return ids
 
 
+def sdk_pins(versions):
+    releases = {'openai': 'openai-python', 'anthropic': 'anthropic-sdk-python', 'google-genai': 'python-genai'}
+    for generation, suffix in [('earlier', '-earlier'), ('current', '')]:
+        pins = unique([line.split('==') for line in text(f'lab/sdk/requirements{suffix}.txt').splitlines()])
+        packages = json.loads(text(f'lab/sdk/{generation}.json'), object_pairs_hook=unique)['packages']
+        require(packages == {name: pins[name] for name in releases}, generation + ': SDK snapshot pins')
+        for name, key in releases.items():
+            current = versions[key].lstrip('v')
+            if generation == 'current':
+                require(pins[name] == current, name + ': SDK differs from source register')
+            else:
+                require(tuple(map(int, pins[name].split('.'))) < tuple(map(int, current.split('.'))),
+                        name + ': expected an earlier SDK release')
+
+
 def grid_cases():
+    """Static inventory only. Check actual registrations separately with --registrations."""
     spec = text(GRID_SPEC)
     providers = {key: wire.split(':')[0] for key, wire in WIRES.items()}
     declaration = re.search(r'const protocols = \{([^}]+)\}', spec)
@@ -160,6 +177,61 @@ def grid_cases():
             and 'test(`' + GRID_NAME + '`,' in spec, 'grid runner or fixture mapping changed')
     return {f'grid-{a}-{b}-{mode}': (WIRES[a], WIRES[b], mode, 'lab-grid-' + providers[b])
             for a, b, mode in itertools.product(WIRES, WIRES, ('json', 'stream'))}
+
+
+def registered_grid(report):
+    """Walk all suites: a title may appear more than once or in several projects."""
+    for suite in report.get('suites', []):
+        for spec in suite.get('specs', []):
+            name = spec['title']
+            if not name.startswith('grid-'):
+                continue
+            require(spec['file'] == Path(GRID_SPEC).name and spec['tests'], name + ': wrong grid spec')
+            for test in spec['tests']:
+                # status is skipped for everything in --list; inspect the declaration instead.
+                require(test['expectedStatus'] == 'passed', name + ': skipped or expected to fail')
+                yield name
+        yield from registered_grid(suite)
+
+
+def compare_grid(expected, actual):
+    counts = Counter(actual)
+    missing = sorted(expected - counts.keys())
+    extra = sorted(counts.keys() - expected)
+    duplicates = sorted(k for k, n in counts.items() if n > 1)
+    require(not (missing or extra or duplicates),
+            f'Playwright grid mismatch: missing={missing}, duplicates={duplicates}, extras={extra}')
+
+
+def registrations(rows):
+    expected = {row['id'] for row in rows if row['target'] == 'grid'}
+    require(len(expected) == 32, 'expected 32 base grid names')
+    lab = ROOT / 'lab'
+    cli = lab / 'node_modules/@playwright/test/cli.js'
+    require(cli.is_file(), 'install lab dependencies before --registrations')
+
+    def listing(*args):
+        proc = subprocess.run(['node', str(cli), 'test', '--list', '--reporter=json', *args],
+                              cwd=lab, stdout=subprocess.PIPE)
+        require(not proc.returncode, 'Playwright --list failed')
+        report = json.loads(proc.stdout)
+        require(not report['errors'], 'Playwright collection errors')
+        return list(registered_grid(report))
+
+    actual = listing()
+    compare_grid(expected, actual)
+    # Keep the real collector in the negative control: a correct template with
+    # only JSON tests was indistinguishable from a complete grid to source checks.
+    json_only = listing('--grep', 'grid-.*-json$')
+    compare_grid({n for n in expected if n.endswith('-json')}, json_only)
+    for label, names in [('JSON-only', json_only), ('duplicate', actual + actual[:1]),
+                         ('extra', actual + ['grid-unexpected'])]:
+        try:
+            compare_grid(expected, names)
+        except ValueError:
+            continue
+        raise ValueError(f'accepted {label} registrations')
+    print('OK: 32 Playwright grid registrations; rejected JSON-only (16), duplicate and extra')
 
 
 # Verified by running the strict client against db5166b with the same mock.
@@ -227,6 +299,7 @@ def validate(data):
         name for name in actual if data['inventory'].get(name) != actual[name]))
     require(actual['provider_types'] == actual['probe_specs'], 'probe registry differs')
     refs = sources(data)
+    sdk_pins(data['versions'])
     profiles, adapters, rows = data['profiles'], data['adapters'], data['rows']
     for key, p in profiles.items():
         fields(p, 'name sources status', key)
@@ -428,9 +501,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true', help='regenerate matrix.md after validation')
     parser.add_argument('--self-test', action='store_true', help='run in-memory negative controls')
+    parser.add_argument('--registrations', action='store_true', help='compare installed Playwright tests to grid IDs')
     args = parser.parse_args()
     data = json.loads((HERE / 'matrix.json').read_text(encoding='utf-8'), object_pairs_hook=unique)
     count = validate(data)
+    if args.registrations:
+        registrations(data['rows'])
     if args.self_test:
         negative_controls(data)
     md = HERE / 'matrix.md'

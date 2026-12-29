@@ -12,6 +12,9 @@ def main():
     config = json.load(sys.stdin)
     port = config['port']
     restrict(port)
+    if config['client'] in ('earlier', 'current'):
+        from revisions import send
+        return send(config['client'], port, config['model'], config['key'])
     if config['client'] == 'hermes':
         sys.path.insert(0, config['source'])
         from hermes_smoke import smoke

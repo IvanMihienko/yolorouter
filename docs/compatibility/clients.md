@@ -47,6 +47,36 @@ Hermes receives a synthetic user prompt, not a fabricated assistant history. The
 2. Give the installed Hermes converters equivalent Chat-style history. Chat preserves the PDF. `_chat_messages_to_responses_input` emits only `input_text` for both PDF and WAV. The installed SDK sends those converted items and reads text-only answers. Loss is visible **before** gateway ingress. This adapter replay is not a second full agent integration. Images survive the Responses and Messages conversions; auxiliary `video_url` construction succeeds but the Codex converter rejects it. These are serializer checks, not evidence of model understanding.
 3. This reproduces the scoped [historical observation](../native-input/hermes.md), not a timeless limitation. In [stable v1.1.2 source](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/agent/codex_responses_adapter.py), `_input_audio_part` now converts valid user audio and marks omissions. The converter handles video references separately from unsupported raw video; no corresponding generic Chat file conversion was seen in that helper. Stable was inspected, not installed or executed. A policy change should trigger review of the pinned expectations, not a silent skip. See [Hermes media routing](https://hermes-agent.nousresearch.com/docs/user-guide/features/vision) and [provider runtime](https://hermes-agent.nousresearch.com/docs/developer-guide/provider-runtime).
 
+## Grid registration and SDK revisions (§11.1 / R04)
+
+`python3 docs/compatibility/check.py --self-test` needs only Python and the checkout. It checks the inventory, matrix, source markers and SDK snapshot pins, **not** Playwright registration. After `npm ci --prefix lab --ignore-scripts --no-audit --no-fund`, run `python3 docs/compatibility/check.py --registrations`. CI requires both checks. The second uses the installed runner's `test --list --reporter=json` without a browser or lab services. It compares every `grid-` test instance against the 32 matrix IDs, including multiplicity. Parser controls and extra native Gemini v1 tests are outside that namespace. A second listing restricted to the 16 JSON cases must fail the full comparison; duplicate and extra controls must also fail. Listing does not prove execution, egress or a successful stream.
+
+### Reproduce the request captures
+
+On 2026-12-29, [revisions.py](../../lab/sdk/revisions.py) generated [earlier.json](../../lab/sdk/earlier.json) and [current.json](../../lab/sdk/current.json) from official Python wheels on CPython 3.13. The earlier OpenAI and Anthropic pins match the SDK versions observed with the installed Hermes, **not** an execution of Hermes. Google 1.55.0 is a pre-default-change control. See the full [earlier](../../lab/sdk/requirements-earlier.txt) and [current](../../lab/sdk/requirements.txt) pins and [API changes](changes.md).
+
+| SDK | Earlier → current | Observed at the synthetic receiver |
+|---|---|---|
+| OpenAI | [2.54.0](https://pypi.org/project/openai/2.54.0/) → 3.76.1 | Chat: explicit `max_tokens` → `max_completion_tokens`. Separate Chat request with [intermediary routing](https://openrouter.ai/docs/guides/routing/provider-selection) via `extra_body` adds only `provider.require_parameters: true`. Responses: `store: false` on both; explicit `storage_routing.routing_key` on current only. These are selected call arguments, not automatic rewrites. |
+| Anthropic | [0.125.0](https://pypi.org/project/anthropic/0.125.0/) → 2.25.0 | Same Messages path, default `anthropic-version` changes from `2023-06-01` to `2026-10-21`. Explicit `temperature` only on earlier; explicit `speed` only on current. |
+| Google Gen AI | [1.55.0](https://pypi.org/project/google-genai/1.55.0/) → 3.12.0 | Same `generate_content` call and body; default path changes from `/v1beta/models/…` to `/v1/models/…`. No `api_version` override. |
+
+From the root, use separate disposable environments. Only installation needs PyPI access. No Hermes paths, administrator credentials or running lab are needed.
+
+```bash
+sdk=.scratch/protocol-refresh/sdk
+python3.13 -m venv "$sdk/.earlier"
+python3.13 -m venv "$sdk/.venv"
+"$sdk/.earlier/bin/python" -m pip install --only-binary=:all: -r lab/sdk/requirements-earlier.txt
+"$sdk/.venv/bin/python" -m pip install --only-binary=:all: -r lab/sdk/requirements.txt
+"$sdk/.earlier/bin/python" -IB lab/sdk/revisions.py earlier
+"$sdk/.venv/bin/python" -IB lab/sdk/revisions.py current
+```
+
+Each run checks the SDK versions and sends five synthetic POSTs from a restricted worker to a fresh numeric loopback port. The [fixture](../../lab/sdk/fixture.py) records paths, decoded JSON and only the Messages version header, not credentials or raw HTTP. Each SDK must parse the synthetic reply, completion status and usage. The receiver observations must match the checked-in snapshots after sorting object keys. To regenerate intentionally, append `--write` to the corresponding verification command, review the diff and rerun without that flag. Do not edit the captures by hand.
+
+This verifies client serialization and JSON parsing, **not** provider acceptance, persistence, gateway forwarding or refusal, SSE event compatibility, or the complete R04 scenario. It adds no successes to the routing matrix and uses no shared observer counter.
+
 ## Other client scenarios (not CLI runs)
 
 Keep these separate from the SDK results. No accounts, profiles or CLI authentication were used. For a future isolated capture, compare the serialized request, selected alias, mock receipt, terminal event and next request, not just a rendered answer.

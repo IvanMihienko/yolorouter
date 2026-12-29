@@ -361,6 +361,34 @@ func newSSEEmitter(w ClientWriter, buf UpstreamBuffer, onFirstChunk func()) func
 	}
 }
 
+// GeminiMalformedFunctionCall is the Gemini encoder's failure terminal when
+// the upstream marked a turn complete but its tool arguments were unusable.
+const GeminiMalformedFunctionCall = "MALFORMED_FUNCTION_CALL"
+
+// The model-name wrapper forwards EncodeDone but hides optional encoder
+// methods. Check only the generated terminal, never upstream text or tool data.
+func malformedToolTerminal(events []SSEEvent) bool {
+	for _, event := range events {
+		if event.Event != "" || !strings.Contains(event.Data, GeminiMalformedFunctionCall) {
+			continue
+		}
+		var chunk struct {
+			Candidates []struct {
+				FinishReason string `json:"finishReason"`
+			} `json:"candidates"`
+		}
+		if json.Unmarshal([]byte(event.Data), &chunk) != nil {
+			continue
+		}
+		for _, candidate := range chunk.Candidates {
+			if candidate.FinishReason == GeminiMalformedFunctionCall {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // IRStreamRelay proxies an upstream SSE stream through IR: decode -> encode.
 // Returns partial usage even on upstream read errors.
 //
@@ -392,6 +420,9 @@ func IRStreamRelay(
 
 // IRStreamRelayFor restricts terminal detection to the provider's protocol.
 // An empty protocol retains IRStreamRelay's support for all SSE decoders.
+// A definitive terminal ends settlement even when a second terminal is
+// already buffered. Accepting later Responses usage only when coalesced
+// would make billing depend on how the transport split the same stream.
 func IRStreamRelayFor(
 	protocol ProtocolID,
 	w ClientWriter,
@@ -425,7 +456,7 @@ func IRStreamRelayFor(
 	// the only thing that touches the writer before the first event goes out.
 	emit := newSSEEmitter(w, buf, onFirstChunk)
 
-	for scanner.Scan() {
+	for scanner.ScanJSON() {
 		deltas, err := decoder.DecodeChunk(string(scanner.Bytes()))
 		if err != nil {
 			continue
@@ -494,7 +525,14 @@ func IRStreamRelayFor(
 	// either — see errStreamTruncated's doc comment.
 	terminalErr := finishErr
 	if finishErr == nil && sig.SawDone {
-		if werr := emit(encoder.EncodeDone()); werr != nil {
+		done := encoder.EncodeDone()
+		// Leave the error to the gateway: before commit it can fail over;
+		// after commit it sends one native error, not a second terminal.
+		if malformedToolTerminal(done) {
+			u := encoder.Usage()
+			return &u, errors.New("malformed upstream function call")
+		}
+		if werr := emit(done); werr != nil {
 			u := encoder.Usage()
 			return &u, fmt.Errorf("stream write failed: %w", werr)
 		}

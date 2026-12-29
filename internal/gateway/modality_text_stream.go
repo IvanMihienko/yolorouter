@@ -280,7 +280,7 @@ func (p *textPayload) pumpSameProtocol(tools DeliveryTools, resp *http.Response)
 	var usage *protocols.IRUsage
 	doneSeen := false
 	scanner := protocols.NewSSEScanner(resp.Body, protocols.ProtocolOpenAI, maxStreamLineBytes)
-	for scanner.Scan() {
+	for scanner.ScanJSON() {
 		if pump.callerGone() {
 			return clientDisconnectOutcome(usage, doneSeen)
 		}
@@ -351,7 +351,7 @@ func (p *textPayload) pumpSameProtocolDecoded(tools DeliveryTools, resp *http.Re
 	claudeModelRewritten := false
 
 	scanner := protocols.NewSSEScanner(resp.Body, p.cand.EgressProtocol, maxStreamLineBytes)
-	for scanner.Scan() {
+	for scanner.ScanJSON() {
 		if pump.callerGone() {
 			return clientDisconnectOutcome(currentUsage(), sig.SawDone)
 		}
