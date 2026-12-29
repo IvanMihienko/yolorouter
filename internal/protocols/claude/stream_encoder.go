@@ -17,6 +17,9 @@ type StreamEncoder struct {
 	blockOpen           bool
 	blockType           string // "text", "thinking", "tool_use"
 	toolCallIDs         map[int]string
+	activeTool          int
+	queued              []protocols.DeltaToolCallStart
+	fragments           map[int][]string
 	stopped             bool
 	pendingStopReason   string // stop reason received from DeltaDone, emitted only at EncodeDone
 	pendingStopSequence string // stop_sequence received from DeltaDone, non-empty only when stop_reason==stop_sequence
@@ -24,24 +27,37 @@ type StreamEncoder struct {
 
 func NewStreamEncoder() *StreamEncoder {
 	return &StreamEncoder{
-		toolCallIDs: make(map[int]string),
+		toolCallIDs: make(map[int]string), fragments: make(map[int][]string),
 	}
+}
+
+// SetMessageDefaults supplies the public alias and a local message ID when
+// a provider starts with a content delta instead of a creation event.
+func (e *StreamEncoder) SetMessageDefaults(id, model string) {
+	e.id, e.model = id, model
 }
 
 func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protocols.SSEEvent {
 	var events []protocols.SSEEvent
-
 	for _, delta := range deltas {
+		if !e.started {
+			switch d := delta.(type) {
+			case protocols.DeltaMessageStart:
+				if d.ID != "" {
+					e.id = d.ID
+				}
+				if e.model == "" {
+					e.model = d.Model
+				}
+				e.started = true
+			case protocols.DeltaText, protocols.DeltaThinking, protocols.DeltaToolCallStart, protocols.DeltaDone:
+				e.started = true
+			}
+			if e.started {
+				events = append(events, protocols.SSEEvent{Event: "message_start", Data: e.marshalMessageStart(e.id, e.model)})
+			}
+		}
 		switch d := delta.(type) {
-		case protocols.DeltaMessageStart:
-			e.model = d.Model
-			e.id = d.ID
-			e.started = true
-			events = append(events, protocols.SSEEvent{
-				Event: "message_start",
-				Data:  e.marshalMessageStart(d.ID, d.Model),
-			})
-
 		case protocols.DeltaText:
 			if !e.blockOpen || e.blockType != "text" {
 				events = append(events, e.closeBlock()...)
@@ -63,18 +79,23 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 			})
 
 		case protocols.DeltaToolCallStart:
-			events = append(events, e.closeBlock()...)
 			e.toolCallIDs[d.Index] = d.ID
+			if e.blockOpen && e.blockType == "tool_use" {
+				e.queued = append(e.queued, d)
+				continue
+			}
+			events = append(events, e.closeBlock()...)
+			e.activeTool = d.Index
 			events = append(events, e.openBlockToolUse(d.ID, d.Name)...)
-
 		case protocols.DeltaToolCallArgs:
-			events = append(events, protocols.SSEEvent{
-				Event: "content_block_delta",
-				Data: e.marshalContentDelta(e.blockIndex, map[string]interface{}{
-					"type":         "input_json_delta",
-					"partial_json": d.Arguments,
-				}),
-			})
+			if d.Arguments == "" {
+				continue
+			}
+			if d.Index == e.activeTool && e.blockOpen && e.blockType == "tool_use" {
+				events = append(events, e.toolDelta(d.Arguments))
+			} else {
+				e.fragments[d.Index] = append(e.fragments[d.Index], d.Arguments)
+			}
 
 		case protocols.DeltaUsage:
 			// Field-level merge (IRUsage.Merge overwrites only non-zero fields): an upstream may send
@@ -169,7 +190,26 @@ func (e *StreamEncoder) openBlockToolUse(id, name string) []protocols.SSEEvent {
 	return []protocols.SSEEvent{{Event: "content_block_start", Data: string(d)}}
 }
 
+func (e *StreamEncoder) toolDelta(args string) protocols.SSEEvent {
+	return protocols.SSEEvent{Event: "content_block_delta", Data: e.marshalContentDelta(e.blockIndex, map[string]any{"type": "input_json_delta", "partial_json": args})}
+}
+
+// Messages requires contiguous blocks; buffer only the other calls while
+// streaming the first call's fragments, then drain in start order.
 func (e *StreamEncoder) closeBlock() []protocols.SSEEvent {
+	events := e.stopBlock()
+	for _, tc := range e.queued {
+		events = append(events, e.openBlockToolUse(tc.ID, tc.Name)...)
+		for _, args := range e.fragments[tc.Index] {
+			events = append(events, e.toolDelta(args))
+		}
+		delete(e.fragments, tc.Index)
+		events = append(events, e.stopBlock()...)
+	}
+	e.queued = nil
+	return events
+}
+func (e *StreamEncoder) stopBlock() []protocols.SSEEvent {
 	if !e.blockOpen {
 		return nil
 	}
@@ -297,12 +337,12 @@ func (ResponseEncoder) EncodeResponse(resp *protocols.IRResponse) json.RawMessag
 	}
 
 	for _, tc := range resp.ToolCalls {
-		var input interface{} = map[string]interface{}{}
-		if tc.Arguments != "" {
-			var parsed interface{}
-			if json.Unmarshal([]byte(tc.Arguments), &parsed) == nil {
-				input = parsed
-			}
+		input := json.RawMessage(tc.Arguments)
+		if len(input) > 0 && !json.Valid(input) {
+			continue
+		}
+		if len(input) == 0 {
+			input = json.RawMessage("{}")
 		}
 		blocks = append(blocks, map[string]interface{}{
 			"type":  "tool_use",
@@ -349,6 +389,9 @@ func (ResponseEncoder) EncodeResponse(resp *protocols.IRResponse) json.RawMessag
 		"usage":         claudeUsageMap(resp.Usage),
 	}
 
+	if raw := resp.Vendor["claude.content"]; raw != nil {
+		result["content"] = raw
+	}
 	data, _ := json.Marshal(result)
 	return data
 }

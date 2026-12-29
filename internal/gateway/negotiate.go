@@ -17,6 +17,7 @@ import (
 // splits apart. Shared with ingress.go's parseGeminiPath so the prefix the
 // two functions match against can't drift apart.
 const geminiIngressPathPrefix = "/v1beta/models/"
+const geminiStablePrefix = "/v1/models/"
 
 // IngressProtocol maps the client-facing request path to the wire protocol
 // the caller is speaking. Structured as a switch so later versions can add
@@ -29,7 +30,7 @@ const geminiIngressPathPrefix = "/v1beta/models/"
 // routes -- it's checked separately, before the switch, by prefix + one of
 // the two recognized action suffixes.
 func IngressProtocol(requestPath string) protocols.ProtocolID {
-	if strings.HasPrefix(requestPath, geminiIngressPathPrefix) &&
+	if IsGeminiIngressPath(requestPath) &&
 		(strings.HasSuffix(requestPath, ":generateContent") || strings.HasSuffix(requestPath, ":streamGenerateContent")) {
 		return protocols.ProtocolGemini
 	}
@@ -59,17 +60,14 @@ func isModelsDiscoveryPath(path string) bool {
 	return path == "/v1/models" || strings.HasPrefix(path, "/v1/models/")
 }
 
-// IsGeminiIngressPath reports whether requestPath lies on the native Gemini
-// ingress surface — it carries the /v1beta/models/ prefix — regardless of
-// whether the {model}:{action} segment names a recognized action. This is a
-// different question than IngressProtocol: protocol classification falls back
-// to OpenAI for an unrecognized action (so the handler can 404 it as an
-// unknown route), while surface membership must still hold — the Google
-// GenAI SDK sends its key as x-goog-api-key or ?key= on every request to
-// that surface, typo'd action names included, and the auth middleware must
-// not strand those callers on a misleading 401 before routing ever answers.
+// The beta surface is Gemini-only. Stable generation shares the namespace
+// with model discovery, so accept only the two supported action suffixes.
 func IsGeminiIngressPath(requestPath string) bool {
-	return strings.HasPrefix(requestPath, geminiIngressPathPrefix)
+	if strings.HasPrefix(requestPath, geminiIngressPathPrefix) {
+		return true
+	}
+	rest, ok := strings.CutPrefix(requestPath, geminiStablePrefix)
+	return ok && !strings.Contains(rest, "/") && (strings.HasSuffix(rest, ":generateContent") || strings.HasSuffix(rest, ":streamGenerateContent"))
 }
 
 // IngressProtocolForRequest is IngressProtocol with header awareness for the
@@ -96,6 +94,9 @@ func IngressProtocolForRequest(path string, hasAnthropicVersion bool) protocols.
 // the model-discovery handlers all go through here, so the protocol-detection
 // signals live in one place rather than inlined at each call site.
 func IngressProtocolForContext(c *gin.Context) protocols.ProtocolID {
+	if c.Request.Method == "GET" && strings.HasPrefix(c.Request.URL.Path, geminiStablePrefix) {
+		return IngressProtocolForRequest("/v1/models", c.GetHeader("anthropic-version") != "")
+	}
 	return IngressProtocolForRequest(c.Request.URL.Path, c.GetHeader("anthropic-version") != "")
 }
 
@@ -118,7 +119,7 @@ func IsChatEndpoint(requestPath string) bool {
 	case "/v1/chat/completions", "/v1/messages", "/v1/responses":
 		return true
 	}
-	if strings.HasPrefix(requestPath, geminiIngressPathPrefix) {
+	if IsGeminiIngressPath(requestPath) {
 		return strings.HasSuffix(requestPath, ":generateContent") ||
 			strings.HasSuffix(requestPath, ":streamGenerateContent")
 	}

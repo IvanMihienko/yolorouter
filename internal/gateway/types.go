@@ -63,6 +63,7 @@ type Exchange struct {
 	declaredReasoning *bool
 	declaredInputs    []string
 	nativeInput       inputManifest
+	signed            signatureHistory
 	// settings is every settings-dependent value this request uses — the
 	// compression switch, the custom system prompt, the vision-fallback
 	// configuration — two-level-resolved once at entry: a per-key override

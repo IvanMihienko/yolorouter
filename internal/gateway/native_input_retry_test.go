@@ -1,9 +1,11 @@
 package gateway
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -26,6 +28,10 @@ func TestNativeInputRepairRetainsMedia(t *testing.T) {
 			var hits atomic.Int32
 			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
+				var got, want struct{ Messages []any }
+				if json.NewDecoder(r.Body).Decode(&got) != nil || json.Unmarshal([]byte(chatInput(mixedParts)), &want) != nil || !reflect.DeepEqual(got, want) {
+					t.Error("receiver lost or altered the ordered original parts")
+				}
 				w.WriteHeader(http.StatusBadRequest)
 			}))
 			defer up.Close()
@@ -117,6 +123,46 @@ func TestNativeInputURLFailover(t *testing.T) {
 			svc.Handle(ctx, createAPIKey(t, db, APIKeyStatusActive, []uint{m.ID}))
 			if rec.Code != 502 || hits.Load() != tc.attempts {
 				t.Fatalf("status=%d URL dispatched %d times; want 502/%d", rec.Code, hits.Load(), tc.attempts)
+			}
+		})
+	}
+}
+func TestRefreshRepairContract(t *testing.T) {
+	const ordinary = `{"model":"lab","store":false,"input":"hello"}`
+	for _, tc := range []struct {
+		name, body, from, to string
+		sends                int32
+	}{
+		{"time", videoResult, "1.5", "1.6", 1}, {"audio", videoResult, "V0FW", "QUJD", 1}, {"call", videoResult, "call_a", "call_b", 1},
+		{"resource", ordinary, `"store":false`, `"store":false,"previous_response_id":"resp_other"`, 1},
+		{"storage", ordinary, `"store":false`, `"store":true`, 1},
+		{"retained", videoResult, `"model":"lab"`, `"model":"lab","temperature":0.2`, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testutil.NewSQLiteDB(t)
+			svc := newSvc(t, db)
+			var calls atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				var got, want struct {
+					Input any
+					Store *bool
+				}
+				if json.NewDecoder(r.Body).Decode(&got) != nil || json.Unmarshal([]byte(tc.body), &want) != nil || !reflect.DeepEqual(got, want) {
+					t.Error("unexpected changed read or controls")
+				}
+				w.WriteHeader(http.StatusBadRequest)
+			}))
+			defer up.Close()
+			replacement := strings.Replace(strings.Replace(tc.body, tc.from, tc.to, 1), `"model":"lab"`, `"model":"actual"`, 1)
+			registerRepairer(svc, []byte(replacement))
+			provider := createResponsesProvider(t, db, "fixture", up.URL)
+			createProviderKey(t, db, svc.secrets, provider.ID, "fixture-only", "lab", 1, true)
+			m := createModelAndCandidate(t, db, provider, "lab", "actual", true, true, 1)
+			ctx, rec := newCtxPath("/v1/responses", []byte(tc.body))
+			svc.Handle(ctx, createAPIKey(t, db, APIKeyStatusActive, []uint{m.ID}))
+			if rec.Code != 400 || calls.Load() != tc.sends {
+				t.Errorf("status %d sends %d want %d", rec.Code, calls.Load(), tc.sends)
 			}
 		})
 	}

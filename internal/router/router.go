@@ -774,6 +774,13 @@ func newWithDistFS(distFS fs.FS, deps Deps) (*gin.Engine, error) {
 	// gateway.parseGeminiPath's doc comment and
 	// TestGeminiRouteWithSlashInModelSegmentDoesNotRoute (router_test.go)
 	// for the full explanation and a routing-layer regression test.
+	v1.POST("/models/:modelaction", func(c *gin.Context) {
+		if !gateway.IsGeminiIngressPath(c.Request.URL.Path) {
+			c.AbortWithStatus(404)
+			return
+		}
+		gateway.PostChatCompletions(relaySvc)(c)
+	})
 	v1beta.POST("/models/:modelaction", gateway.PostChatCompletions(relaySvc))
 
 	return r, nil

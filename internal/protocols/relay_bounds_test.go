@@ -75,9 +75,7 @@ func (fakeStreamEncoder) EncodeDone() []SSEEvent                  { return nil }
 func (fakeStreamEncoder) Usage() IRUsage                          { return IRUsage{} }
 
 // TestIRStreamRelayJSONLines_CapsIncompleteLineBuffer is a regression test
-// for the unbounded-lineBuf fix: lineBuf grew unboundedly when the upstream
-// sent bytes without
-// ever emitting a newline. maxJSONLineBytes is a package var precisely so a
+// for unbounded buffering when an upstream never emits a newline. maxJSONLineBytes is a package var precisely so a
 // test can shrink it instead of sending a real 1 MiB line. With the cap
 // shrunk to a small value, an upstream that never emits a newline must make
 // the function return an error instead of growing memory without bound.

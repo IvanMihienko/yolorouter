@@ -137,7 +137,7 @@ func resolveAPIKey(c *gin.Context) (raw string, conflict bool) {
 	if add(c.GetHeader("X-Api-Key")) {
 		return "", true
 	}
-	if gateway.IsGeminiIngressPath(c.Request.URL.Path) {
+	if c.Request.Method == "POST" && gateway.IsGeminiIngressPath(c.Request.URL.Path) {
 		if add(c.GetHeader("x-goog-api-key")) {
 			return "", true
 		}
@@ -212,8 +212,10 @@ func logAuthRejectionForKey(c *gin.Context, db *gorm.DB, ingress protocols.Proto
 	// attacker inflate request_log_bodies with 20 MiB bodies per rejection.
 	var reqBody, reqHeaders []byte
 	if c.Request != nil {
-		reqBody = gateway.ReadAuditBodyCapped(c.Request.Body, authRejectionBodyCap)
-		if gateway.SensitiveInput(reqBody) {
+		// Probe one byte past the cap: a signature marker may follow the
+		// captured prefix, so only retain bodies we could inspect in full.
+		reqBody = gateway.ReadAuditBodyCapped(c.Request.Body, authRejectionBodyCap+1)
+		if len(reqBody) > authRejectionBodyCap || gateway.SensitiveInput(reqBody) {
 			reqBody = nil
 		}
 		// Record the (masked) request headers even for an

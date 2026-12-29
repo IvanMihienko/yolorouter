@@ -1,0 +1,6770 @@
+{
+  "schema": 1,
+  "baseline": "db5166b8803bda816153681ea8a1fe75b3109534",
+  "checked": "2026-12-29",
+  "versions": {
+    "openai-python": "v3.76.1",
+    "openai-node": "v7.82.1",
+    "anthropic-sdk-python": "v2.25.0",
+    "anthropic-sdk-typescript": "sdk-v1.25.0",
+    "python-genai": "v3.12.0",
+    "js-genai": "v3.12.0",
+    "hermes-agent": "v1.1.2",
+    "claude-code": "v2.1.358",
+    "codex": "rust-v0.180.0",
+    "gemini-cli": "v0.74.1",
+    "opencode": "v2.7.0",
+    "vllm": "v0.36.0",
+    "ollama": "v0.40.26",
+    "llama.cpp": "v1.2.0",
+    "litellm": "v1.115.1",
+    "new-api": "v1.0.0-rc.53"
+  },
+  "inventory": {
+    "protocols": {
+      "ProtocolOpenAI": "openai",
+      "ProtocolClaude": "anthropic",
+      "ProtocolGemini": "gemini",
+      "ProtocolResponses": "responses",
+      "ProtocolImages": "images",
+      "ProtocolVideos": "videos",
+      "ProtocolAudio": "audio"
+    },
+    "provider_types": [
+      "anthropic",
+      "gemini",
+      "openai",
+      "responses"
+    ],
+    "probe_specs": [
+      "anthropic",
+      "gemini",
+      "openai",
+      "responses"
+    ],
+    "routes": [
+      "GET /v1/models",
+      "GET /v1/models/*model",
+      "GET /v1/videos/:id",
+      "GET /v1/videos/:id/content",
+      "POST /v1/audio/speech",
+      "POST /v1/chat/completions",
+      "POST /v1/images/edits",
+      "POST /v1/images/generations",
+      "POST /v1/messages",
+      "POST /v1/models/:modelaction",
+      "POST /v1/responses",
+      "POST /v1/videos",
+      "POST /v1/videos/:id/cancel",
+      "POST /v1/videos/:id/extensions",
+      "POST /v1beta/models/:modelaction"
+    ],
+    "gemini_actions": [
+      "generateContent",
+      "streamGenerateContent"
+    ],
+    "presets": {
+      "yolorouter": {
+        "base": "https://api.yolorouter.com/v1",
+        "wires": [
+          "openai",
+          "anthropic",
+          "gemini",
+          "responses"
+        ],
+        "probe": "glm-5.2"
+      },
+      "deepseek": {
+        "base": "https://api.deepseek.com/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": "deepseek-v4-flash"
+      },
+      "moonshot": {
+        "base": "https://api.moonshot.cn/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": "kimi-latest"
+      },
+      "zhipu": {
+        "base": "https://open.bigmodel.cn/api/paas/v4",
+        "wires": [
+          "openai"
+        ],
+        "probe": "glm-5.2"
+      },
+      "zhipu_coding": {
+        "base": "https://open.bigmodel.cn/api/coding/paas/v4",
+        "wires": [
+          "openai"
+        ],
+        "probe": "glm-5.2"
+      },
+      "qwen": {
+        "base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": "qwen-plus"
+      },
+      "siliconflow": {
+        "base": "https://api.siliconflow.cn/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": "deepseek-ai/DeepSeek-V4-Flash"
+      },
+      "minimax": {
+        "base": "https://api.minimaxi.com/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": "MiniMax-M3"
+      },
+      "stepfun": {
+        "base": "https://api.stepfun.com/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": "step-3.7-flash"
+      },
+      "baichuan": {
+        "base": "https://api.baichuan-ai.com/v1",
+        "wires": [
+          "openai"
+        ],
+        "probe": ""
+      },
+      "volcengine": {
+        "base": "https://ark.cn-beijing.volces.com/api/v3",
+        "wires": [
+          "openai"
+        ],
+        "probe": ""
+      }
+    },
+    "video_prefixes": {
+      "ark": [
+        "doubao-seedance-2-5-flash-",
+        "doubao-seedance-2-5-",
+        "doubao-seedance-2-0-fast-",
+        "doubao-seedance-2-0-mini-",
+        "doubao-seedance-2-0-"
+      ],
+      "dashscope": [
+        "wan3.0-video",
+        "wan2.7-t2v",
+        "wan2.7-i2v"
+      ],
+      "kling": [
+        "kling-4.0-flash",
+        "kling-4.0",
+        "kling-3.0-turbo",
+        "kling-3.0"
+      ],
+      "minimax": [
+        "minimax-h3-max",
+        "minimax-h3-highspeed",
+        "minimax-h3-lite",
+        "minimax-h3"
+      ]
+    },
+    "media_hosts": {
+      "internal/protocols/audio/dialect.go": [
+        "api.siliconflow.cn",
+        "open.bigmodel.cn"
+      ],
+      "internal/protocols/audio/minimax.go": [
+        "api.minimax.cn"
+      ],
+      "internal/protocols/images/dashscope.go": [
+        ".dashscope-intl.aliyuncs.com",
+        ".dashscope.aliyuncs.com",
+        ".maas.aliyuncs.com",
+        "dashscope-intl.aliyuncs.com",
+        "dashscope.aliyuncs.com"
+      ],
+      "internal/protocols/images/kling.go": [
+        ".klingai.com"
+      ],
+      "internal/protocols/native_input.go": [
+        "generativelanguage.googleapis.com"
+      ],
+      "internal/protocols/videos/ark.go": [
+        ".volces.com"
+      ],
+      "internal/protocols/videos/dashscope.go": [
+        ".dashscope-intl.aliyuncs.com",
+        ".dashscope.aliyuncs.com",
+        ".maas.aliyuncs.com",
+        "dashscope-intl.aliyuncs.com",
+        "dashscope.aliyuncs.com"
+      ],
+      "internal/protocols/videos/kling.go": [
+        ".klingai.com"
+      ],
+      "internal/protocols/videos/minimax.go": [
+        "api.minimax.cn"
+      ],
+      "internal/service/providerclient/provider_client.go": [
+        "dashscope.aliyuncs.com"
+      ]
+    },
+    "speech": [
+      "siliconflow",
+      "zhipu",
+      "openai",
+      "minimax"
+    ],
+    "video_probes": [
+      "ark",
+      "dashscope",
+      "kling",
+      "minimax"
+    ],
+    "import_fields": [
+      "ProviderModelName",
+      "ModelName",
+      "InputPrice",
+      "OutputPrice",
+      "CacheWritePrice",
+      "CacheReadPrice",
+      "MaxOutput",
+      "AudioUnitPrice",
+      "OutputModalities",
+      "InputModalities",
+      "ContextLength",
+      "SupportsTools",
+      "SupportsReasoning",
+      "Temperature"
+    ]
+  },
+  "profiles": {
+    "openai": {
+      "name": "OpenAI",
+      "sources": [
+        "oaMD",
+        "oa63",
+        "oaall",
+        "oachat",
+        "oar",
+        "oamig",
+        "audio",
+        "video",
+        "oalist",
+        "oimg",
+        "ospeech",
+        "oadep"
+      ],
+      "status": "documented"
+    },
+    "anthropic": {
+      "name": "Anthropic",
+      "sources": [
+        "ag",
+        "am",
+        "abeta",
+        "clMD",
+        "ac",
+        "async",
+        "opus-5-6",
+        "sonnet-5-6",
+        "acDep",
+        "cstream"
+      ],
+      "status": "documented"
+    },
+    "google": {
+      "name": "Google Gemini",
+      "sources": [
+        "go",
+        "gvers",
+        "ga2",
+        "gstream",
+        "gm",
+        "gsig",
+        "inter",
+        "sig",
+        "gcompat",
+        "gdep"
+      ],
+      "status": "documented"
+    },
+    "azure": {
+      "name": "Azure OpenAI / Microsoft Foundry",
+      "sources": [
+        "az",
+        "azres"
+      ],
+      "status": "cloud boundary"
+    },
+    "vertex": {
+      "name": "Vertex AI / Google Cloud",
+      "sources": [
+        "gcloud",
+        "gauth",
+        "gvert"
+      ],
+      "status": "cloud boundary"
+    },
+    "bedrock": {
+      "name": "AWS Bedrock",
+      "sources": [
+        "aws",
+        "awsapi",
+        "awscloud",
+        "awso"
+      ],
+      "status": "cloud boundary"
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "sources": [
+        "orr"
+      ],
+      "status": "facade"
+    },
+    "hashrate": {
+      "name": "Hashrate",
+      "sources": [],
+      "status": "unresolved"
+    },
+    "compatible": {
+      "name": "Other OpenAI / Anthropic facades",
+      "sources": [],
+      "status": "unresolved"
+    },
+    "deepseek": {
+      "name": "DeepSeek",
+      "sources": [
+        "ds",
+        "dscompat",
+        "dsm",
+        "dthink"
+      ],
+      "status": "documented"
+    },
+    "xai": {
+      "name": "xAI / Grok",
+      "sources": [
+        "xai"
+      ],
+      "status": "documented"
+    },
+    "mistral": {
+      "name": "Mistral",
+      "sources": [
+        "mist"
+      ],
+      "status": "documented"
+    },
+    "qwen": {
+      "name": "Qwen / DashScope",
+      "sources": [
+        "qwen",
+        "dashi",
+        "dashv"
+      ],
+      "status": "documented"
+    },
+    "moonshot": {
+      "name": "Moonshot / Kimi",
+      "sources": [
+        "kimi"
+      ],
+      "status": "documented"
+    },
+    "zhipu": {
+      "name": "Zhipu / GLM",
+      "sources": [
+        "glm",
+        "zs"
+      ],
+      "status": "documented"
+    },
+    "minimax": {
+      "name": "MiniMax",
+      "sources": [
+        "mini",
+        "mcv",
+        "mcs",
+        "mv"
+      ],
+      "status": "documented"
+    },
+    "siliconflow": {
+      "name": "SiliconFlow",
+      "sources": [
+        "sf",
+        "scn"
+      ],
+      "status": "partial"
+    },
+    "groq": {
+      "name": "Groq",
+      "sources": [
+        "groq",
+        "gchat"
+      ],
+      "status": "documented"
+    },
+    "together": {
+      "name": "Together",
+      "sources": [
+        "tog"
+      ],
+      "status": "documented"
+    },
+    "fireworks": {
+      "name": "Fireworks",
+      "sources": [
+        "fire"
+      ],
+      "status": "documented"
+    },
+    "vllm": {
+      "name": "vLLM",
+      "sources": [
+        "vllm",
+        "vllmd",
+        "vtool"
+      ],
+      "status": "deployment dependent"
+    },
+    "ollama": {
+      "name": "Ollama",
+      "sources": [
+        "ollama",
+        "ol"
+      ],
+      "status": "deployment dependent"
+    },
+    "llama.cpp": {
+      "name": "llama.cpp",
+      "sources": [
+        "llama.cpp",
+        "ll"
+      ],
+      "status": "deployment dependent"
+    },
+    "kling": {
+      "name": "Kling",
+      "sources": [
+        "kdocs"
+      ],
+      "status": "partial"
+    },
+    "volcengine": {
+      "name": "Volcengine Ark",
+      "sources": [
+        "ark"
+      ],
+      "status": "documented"
+    },
+    "stepfun": {
+      "name": "StepFun",
+      "sources": [
+        "stepapi"
+      ],
+      "status": "documented"
+    },
+    "baichuan": {
+      "name": "Baichuan",
+      "sources": [
+        "baichuan"
+      ],
+      "status": "partial"
+    },
+    "yolorouter": {
+      "name": "YoloRouter Cloud",
+      "sources": [],
+      "status": "preset only"
+    },
+    "router": {
+      "name": "YoloRouter fork",
+      "sources": [],
+      "status": "local only"
+    }
+  },
+  "adapters": {
+    "registry": {
+      "files": [
+        "internal/providerproto/providerproto.go",
+        "internal/gateway/negotiate.go",
+        "internal/protocols/upstream_url.go",
+        "internal/router/router.go"
+      ],
+      "tests": [
+        "internal/providerproto/providerproto_test.go#TestSupportedSet",
+        "internal/providerproto/providerproto_test.go#TestValidateEndpoints",
+        "internal/protocols/upstream_url_test.go#TestJoinUpstreamURL"
+      ],
+      "scope": "provider_type and protocol_endpoints use the four text IDs. Empty extra URL reuses base. Unknown read defaults to openai; invalid writes rejected. Check prefixed joins and version overrides."
+    },
+    "catalog": {
+      "files": [
+        "internal/gateway/models.go",
+        "internal/service/modeladmin/import_service.go",
+        "internal/service/providerclient/protocol_probe.go"
+      ],
+      "tests": [
+        "internal/gateway/models_test.go#TestModelObjectsCarryOutputModalities",
+        "internal/service/modeladmin/import_service_test.go#TestImportProviderModelsCapabilityAdjudication",
+        "internal/service/providerclient/protocol_probe_test.go#TestEveryProbeSpecIsFullyPopulated"
+      ],
+      "scope": "OpenAI-like data/after_id vs Gemini models/pageToken. Models response dialect also checks anthropic-version. Separate alias, upstream ID, declarations, overrides and price slots."
+    },
+    "probe": {
+      "files": [
+        "internal/service/providerclient/provider_client.go",
+        "internal/service/providerclient/native_probe.go",
+        "internal/service/providerclient/vision_probe.go",
+        "internal/service/providerclient/fingerprint.go",
+        "internal/service/modeladmin/provider_model_probe.go",
+        "internal/service/modeladmin/probe_queue.go"
+      ],
+      "tests": [
+        "internal/service/modeladmin/provider_model_probe_test.go#TestProbeProviderModelShapeFollowsTheDeclaration",
+        "internal/service/providerclient/native_probe_test.go#TestNativeProbeRequiresContent",
+        "internal/service/providerclient/fingerprint_test.go#TestFingerprintTransport"
+      ],
+      "scope": "Check text, stream (dashscope.aliyuncs.com max_tokens=32 branch), functions, vision, edit name heuristic and standalone fingerprint transport. No bulk paid checks."
+    },
+    "media-probe": {
+      "files": [
+        "internal/service/providerclient/video_probe.go",
+        "internal/service/providerclient/speech_probe.go",
+        "internal/service/providerclient/kling_image_probe.go"
+      ],
+      "tests": [
+        "internal/service/providerclient/video_probe_test.go#TestVideoGenerationProbeRecordsSubmitAndFirstQuery",
+        "internal/service/providerclient/speech_probe_test.go#TestSpeechGenerationProbeOmitsVoiceWhereTheDialectDefaults",
+        "internal/service/providerclient/image_kling_probe_test.go#TestKlingImageProbePassesOnSucceedTask"
+      ],
+      "scope": "Video submit/first query, speech voices and Kling image polling are not conversation probes."
+    },
+    "chat": {
+      "files": [
+        "internal/protocols/chat/codec.go",
+        "internal/protocols/chat/request_decoder.go"
+      ],
+      "tests": [
+        "internal/protocols/chat/stream_encoder_test.go#TestOpenAIWireUsage_AnthropicUpstreamEmitsGross"
+      ],
+      "scope": "Chat messages, function calls, response and usage chunks."
+    },
+    "responses": {
+      "files": [
+        "internal/protocols/responses/request_encoder.go",
+        "internal/protocols/responses/stream_decoder.go"
+      ],
+      "tests": [
+        "internal/protocols/responses/request_encoder_test.go#TestEncodeResponsesInput_MultipleToolResults"
+      ],
+      "scope": "Ordered input and output items, call_id and typed stream events."
+    },
+    "messages": {
+      "files": [
+        "internal/protocols/claude/encoder.go",
+        "internal/protocols/claude/request_decoder.go"
+      ],
+      "tests": [
+        "internal/protocols/claude/stream_encoder_test.go#TestClaudeStreamEncoder_ToolCalls",
+        "internal/protocols/claude/request_decoder_test.go#TestDecodeToolResult_ProducesBlockToolResult"
+      ],
+      "scope": "Message blocks, tool_use_id, x-api-key, version and selected beta headers."
+    },
+    "gemini": {
+      "files": [
+        "internal/protocols/gemini/encoder.go",
+        "internal/protocols/gemini/codec.go",
+        "internal/gateway/ingress.go"
+      ],
+      "tests": [
+        "internal/gateway/ingress_test.go#TestParseGeminiPathGenerateContent",
+        "internal/gateway/ingress_test.go#TestParseGeminiPathStreamGenerateContent",
+        "internal/protocols/gemini/codec_test.go#TestGeminiDecodeRequest_BasicChat"
+      ],
+      "scope": "Action in path; x-goog-api-key; verify alt=sse and part identity."
+    },
+    "native": {
+      "files": [
+        "internal/protocols/native_input.go",
+        "internal/gateway/native_input.go",
+        "internal/capability/visionfallback/visionfallback.go"
+      ],
+      "tests": [
+        "internal/gateway/native_input_test.go#TestNativeInputTranslation",
+        "internal/gateway/native_input_test.go#TestNativeInputNoPartial",
+        "internal/gateway/native_input_test.go#TestNativeInputLocalGuards",
+        "internal/capability/visionfallback/visionfallback_test.go#TestUndeclaredModelPassesThroughUntouched"
+      ],
+      "scope": "Check generativelanguage.googleapis.com /files/ guard, mixtures, repair, URL policies and separate opt-in image description."
+    },
+    "delivery": {
+      "files": [
+        "internal/gateway/stream.go",
+        "internal/gateway/relay.go",
+        "internal/gateway/usage_gate.go",
+        "internal/gateway/modality_order.go",
+        "internal/decision/decision.go"
+      ],
+      "tests": [
+        "internal/gateway/error_test.go#TestClassifyUpstreamStatus",
+        "internal/gateway/usage_gate_test.go#TestReportedUsageGate",
+        "internal/gateway/native_input_test.go#TestNativeInputRetryAndRefusal"
+      ],
+      "scope": "Receiver, terminal, usage, policy, cancellation and error envelopes; recheck every attempt."
+    },
+    "image": {
+      "files": [
+        "internal/gateway/modality_image.go",
+        "internal/protocols/images/edits.go",
+        "internal/protocols/images/stream.go",
+        "internal/capability/imagesize/imagesize.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_image_test.go#TestImageGenerationPassthroughEndToEnd",
+        "internal/gateway/modality_image_edits_test.go#TestImageEditPassthroughEndToEnd",
+        "internal/gateway/modality_image_stream_test.go#TestImageStreamGenerationEndToEnd"
+      ],
+      "scope": "Generic generations and edits; verify mask and multipart, SSE partials, qwen-image-/wanx-/wan2. size spelling."
+    },
+    "dash-image": {
+      "files": [
+        "internal/protocols/images/dashscope.go",
+        "internal/gateway/modality_image.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_image_dashscope_test.go#TestDashScopeImageEndToEnd",
+        "internal/gateway/modality_image_edits_test.go#TestImageEditDashScopeEndToEnd"
+      ],
+      "scope": "Regional origin /api/v1/services/aigc/multimodal-generation/generation. Generation and edits; test URL-only, no mask and no stream gates."
+    },
+    "kling-image": {
+      "files": [
+        "internal/protocols/images/kling.go",
+        "internal/gateway/modality_image.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_image_kling_test.go#TestKlingImageEndToEnd",
+        "internal/gateway/modality_image_kling_test.go#TestKlingOmniImageEndToEnd",
+        "internal/gateway/modality_image_kling_test.go#TestKlingImagePerCandidateRefusals"
+      ],
+      "scope": "kling-v3 → /v1/images/generations; kling-v3-omni and kling-image-o1 → /v1/images/omni-image. Poll, URL result; reject edits and streaming."
+    },
+    "speech": {
+      "files": [
+        "internal/protocols/audio/dialect.go",
+        "internal/gateway/modality_audio.go",
+        "internal/gateway/pricing_audio.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_audio_e2e_test.go#TestSpeechServesBytesAndSettlesByCharacter"
+      ],
+      "scope": "Generic mp3 default; gateway character meter, not a quote."
+    },
+    "zhipu-speech": {
+      "files": [
+        "internal/protocols/audio/dialect.go",
+        "internal/gateway/modality_audio.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_audio_e2e_test.go#TestSpeechZhipuDialectServesWavByDefault"
+      ],
+      "scope": "open.bigmodel.cn wav default locally, pcm option; character meter."
+    },
+    "silicon-speech": {
+      "files": [
+        "internal/protocols/audio/dialect.go",
+        "internal/gateway/modality_audio.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_audio_e2e_test.go#TestSpeechSiliconFlowMeterCountsBytes",
+        "internal/service/providerclient/speech_probe_test.go#TestSpeechGenerationProbeSendsTheSiliconFlowPrefixedVoice"
+      ],
+      "scope": "api.siliconflow.cn mp3/opus/wav/pcm, prefixed voice, UTF-8 bytes locally."
+    },
+    "mini-speech": {
+      "files": [
+        "internal/protocols/audio/minimax.go",
+        "internal/protocols/audio/dialect.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_audio_e2e_test.go#TestSpeechMiniMaxHexHappyPathBillsOfficialCharacters"
+      ],
+      "scope": "api.minimax.cn /v1/t2a_v2 hex; MiniMax characters, distinguish estimate and returned usage."
+    },
+    "video": {
+      "files": [
+        "internal/protocols/videos/capability.go",
+        "internal/protocols/videos/multipart.go",
+        "internal/gateway/modality_video.go",
+        "internal/gateway/video_querier.go",
+        "internal/service/videotask/service.go"
+      ],
+      "tests": [
+        "internal/protocols/videos/capability_test.go#TestDialectModelListsHaveCapabilityRows",
+        "internal/protocols/videos/multipart_test.go#TestMultipartSlotsAsFileParts"
+      ],
+      "scope": "No generic OpenAI video egress. Check slot, duration, resolution, option gates, create once, content ownership and settlement."
+    },
+    "cancel": {
+      "files": [
+        "internal/protocols/videos/cancel.go",
+        "internal/gateway/video_cancel.go"
+      ],
+      "tests": [
+        "internal/gateway/video_cancel_test.go#TestCancelRouting",
+        "internal/gateway/video_cancel_test.go#TestCancelRaceUpstreamTerminal"
+      ],
+      "scope": "DashScope POST cancel, Ark and MiniMax DELETE; no corresponding Kling branch here."
+    },
+    "extend": {
+      "files": [
+        "internal/protocols/videos/extension.go",
+        "internal/gateway/video_extension.go"
+      ],
+      "tests": [
+        "internal/protocols/videos/extension_test.go#TestExtensionSubmit",
+        "internal/gateway/video_extension_test.go#TestExtensionPinsSourceCandidate"
+      ],
+      "scope": "Ark and DashScope only; source-specific restrictions apply."
+    },
+    "dash-video": {
+      "files": [
+        "internal/protocols/videos/dashscope.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd",
+        "internal/gateway/modality_video_e2e_test.go#TestVideoLegacyFamilySubmitsFlatForm",
+        "internal/protocols/videos/dashscope_test.go#TestEncodeDashScopeSubmitWan22DropsDuration"
+      ],
+      "scope": "Origin /api/v1/services/aigc/video-generation/video-synthesis then /api/v1/tasks/. Legacy flat vs typed media, wan2.2 duration exception."
+    },
+    "ark-video": {
+      "files": [
+        "internal/protocols/videos/ark.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_video_e2e_test.go#TestArkVideoSubmitAndPollEndToEnd",
+        "internal/gateway/modality_video_e2e_test.go#TestArkVideoReferenceAndFailurePaths"
+      ],
+      "scope": "/api/v3/contents/generations/tasks; typed content; video-token billing mode on import."
+    },
+    "kling-video": {
+      "files": [
+        "internal/protocols/videos/kling.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_video_e2e_test.go#TestKlingVideoSubmitAndPollEndToEnd",
+        "internal/gateway/modality_video_e2e_test.go#TestKling40SubmitsWithinItsRange",
+        "internal/gateway/modality_video_e2e_test.go#TestKlingVideoReferenceRidesContents"
+      ],
+      "scope": "/text-to-video/ or /image-to-video/ plus selected model, /tasks?task_ids= poll. Local paths, not confirmed by index."
+    },
+    "mini-video": {
+      "files": [
+        "internal/protocols/videos/minimax.go"
+      ],
+      "tests": [
+        "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd",
+        "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoReferenceRidesFirstFrame"
+      ],
+      "scope": "CN H3 /v2/video_generation then /v2/query/video_generation/{id}. Do not conflate international v1."
+    }
+  },
+  "rows": [
+    {
+      "id": "grid-chat-chat-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-chat-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-responses-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-responses-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-messages-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-messages-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-gemini-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-chat-gemini-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-responses-chat-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-responses-chat-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "failed",
+        "route": "unknown",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Reference stream: terminal output did not contain the streamed message. Corrected on mock; no live inference."
+    },
+    {
+      "id": "grid-responses-responses-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-responses-responses-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-responses-messages-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-responses-messages-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "failed",
+        "route": "unknown",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Reference stream: terminal output did not contain the streamed message. Corrected on mock; no live inference."
+    },
+    {
+      "id": "grid-responses-gemini-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-responses-gemini-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "failed",
+        "route": "unknown",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Reference stream: terminal output did not contain the streamed message. Corrected on mock; no live inference."
+    },
+    {
+      "id": "grid-messages-chat-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-messages-chat-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-messages-responses-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-messages-responses-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "failed",
+        "route": "unknown",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Reference stream: content block before message_start. Corrected on mock; no live inference."
+    },
+    {
+      "id": "grid-messages-messages-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-messages-messages-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-messages-gemini-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-messages-gemini-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-chat-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-chat-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-openai",
+      "egress": "openai:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "chat"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-responses-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-responses-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-responses",
+      "egress": "responses:v1",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "responses"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-messages-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-messages-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-anthropic",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "messages"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "lossless_translation",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-gemini-json",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "grid-gemini-gemini-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "router",
+      "model": "lab-grid-gemini",
+      "egress": "gemini:v1beta",
+      "feature": "text",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "none requested",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "stateless",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "delivery",
+        "gemini"
+      ],
+      "target": "grid",
+      "before": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/grid.spec.mjs#grid-${ingress}-${out}-${stream ? 'stream' : 'json'}"
+      },
+      "limitation": "Synthetic three-turn text only. No inference."
+    },
+    {
+      "id": "tools-chat-json",
+      "tier": "A",
+      "client": "openai-python@v3.76.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "openai:v1",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oachat",
+        "oaMD",
+        "openai-python"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "chat",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01History"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-chat-stream",
+      "tier": "A",
+      "client": "openai-python@v3.76.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "openai:v1",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oachat",
+        "oaMD",
+        "openai-python"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "chat",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01Stream"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-responses-json",
+      "tier": "A",
+      "client": "openai-python@v3.76.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "responses:v1",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oar",
+        "oaMD",
+        "openai-python"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01History"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-responses-stream",
+      "tier": "A",
+      "client": "openai-python@v3.76.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "responses:v1",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oar",
+        "oaMD",
+        "openai-python"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01Stream"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-messages-json",
+      "tier": "A",
+      "client": "anthropic-sdk-python@v2.25.0",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "claude-opus-5-6",
+      "egress": "anthropic:v1@2026-10-21",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ac",
+        "ag",
+        "anthropic-sdk-python"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01History"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-messages-stream",
+      "tier": "A",
+      "client": "anthropic-sdk-python@v2.25.0",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "anthropic",
+      "model": "claude-opus-5-6",
+      "egress": "anthropic:v1@2026-10-21",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ac",
+        "ag",
+        "anthropic-sdk-python"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01Stream"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-gemini-json",
+      "tier": "A",
+      "client": "python-genai@v3.12.0",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "google",
+      "model": "gemini-helium",
+      "egress": "gemini:v1beta",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ga2",
+        "go",
+        "gvers",
+        "python-genai"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "gemini",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01History"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "tools-gemini-stream",
+      "tier": "A",
+      "client": "python-genai@v3.12.0",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "stream",
+      "profile": "google",
+      "model": "gemini-helium",
+      "egress": "gemini:v1beta",
+      "feature": "parallel tools",
+      "inputs": "text + results",
+      "outputs": "calls + text",
+      "combination": "multi-turn",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "two client functions",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ga2",
+        "go",
+        "gvers",
+        "python-genai"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "gemini",
+        "delivery"
+      ],
+      "target": "R01",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR01Stream"
+      },
+      "limitation": "Require parsed next turn with reversed results, distinct IDs and fragmented arguments."
+    },
+    {
+      "id": "chat-audio",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "Chat audio-capable family",
+      "egress": "openai:v1",
+      "feature": "audio part",
+      "inputs": "audio",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "nested data + format",
+      "limits": "wav or mp3",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "conditional",
+      "sources": [
+        "oachat"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "chat",
+        "native"
+      ],
+      "target": "R02",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Do not infer model support from Chat part schema."
+    },
+    {
+      "id": "responses-audio-inline",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "responses:v1",
+      "feature": "audio inline",
+      "inputs": "text + audio",
+      "outputs": "text",
+      "combination": "interleaved",
+      "formats": "audio_url data URL",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "inline",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "yes",
+      "sources": [
+        "audio",
+        "oar",
+        "oaMD"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses",
+        "native"
+      ],
+      "target": "R02",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/refresh_test.go#TestRefreshResponsesAudio"
+      },
+      "limitation": "Not remote HTTP. Require exactly one source; file ownership is independent of audio decoding."
+    },
+    {
+      "id": "responses-audio-file",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "responses:v1",
+      "feature": "audio file",
+      "inputs": "text + audio",
+      "outputs": "text",
+      "combination": "interleaved",
+      "formats": "file_id",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "uploaded file",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "yes",
+      "sources": [
+        "audio",
+        "oar",
+        "oaMD"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses",
+        "native"
+      ],
+      "target": "R02",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Not remote HTTP. Require exactly one source; file ownership is independent of audio decoding."
+    },
+    {
+      "id": "read-client",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "responses:v1",
+      "feature": "video read client",
+      "inputs": "text + video reference",
+      "outputs": "tool items + text",
+      "combination": "reference + tool",
+      "formats": "input_video_reference + video_id",
+      "limits": "unknown",
+      "tools": "video_read client",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "video_id",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "yes",
+      "sources": [
+        "video",
+        "oar"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses",
+        "native"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/refresh_test.go#TestRefreshVideo"
+      },
+      "limitation": "Match execution and call_id; validate requested interval and actual returned tracks. Not a video job."
+    },
+    {
+      "id": "read-server",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.3-astra",
+      "egress": "responses:v1",
+      "feature": "video read server",
+      "inputs": "text + video reference",
+      "outputs": "tool items + text",
+      "combination": "reference + tool",
+      "formats": "input_video_reference + file_id",
+      "limits": "unknown",
+      "tools": "video_read server",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "file_id",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "yes",
+      "sources": [
+        "video",
+        "oar"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses",
+        "native"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Match execution and call_id; validate requested interval and actual returned tracks. Not a video job."
+    },
+    {
+      "id": "strict",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "GPT family",
+      "egress": "responses:v1",
+      "feature": "strict schema",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "strict function",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oamig"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "chat",
+        "responses"
+      ],
+      "target": "R06",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/agent_refresh_test.go#TestAgentRefreshR06Schema"
+      },
+      "limitation": "Keep original required keys and additionalProperties; do not rely on destination default."
+    },
+    {
+      "id": "astra-prev",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-6.2-astra",
+      "egress": "responses:v1",
+      "feature": "migration control",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "mode and effort",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oa63"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses"
+      ],
+      "target": "R04",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Do not copy pro or ultrafast settings onto 6.3."
+    },
+    {
+      "id": "fast",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-5.4-mini",
+      "egress": "responses:v1",
+      "feature": "coding control",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oaall"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses"
+      ],
+      "target": "R04",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Model index only; verify tools and usage independently."
+    },
+    {
+      "id": "state",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openai",
+      "model": "GPT family",
+      "egress": "responses:v1",
+      "feature": "continuation",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "previous_response_id",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oar"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "responses"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Prove owner, project and credential scope before forwarding."
+    },
+    {
+      "id": "opus-5-5",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "claude-opus-5-5",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "thinking + history",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "previous generation control",
+      "streaming": "not requested",
+      "state": "signed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "am",
+        "acDep"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Separate header and model rules; replay opaque blocks unchanged."
+    },
+    {
+      "id": "opus-5-6",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "claude-opus-5-6",
+      "egress": "anthropic:v1@2026-10-21",
+      "feature": "thinking + history",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "adaptive",
+      "streaming": "not requested",
+      "state": "signed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ag",
+        "opus-5-6"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Separate header and model rules; replay opaque blocks unchanged."
+    },
+    {
+      "id": "sonnet-5-5",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2023-06-01",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "egress": "anthropic:v1@2023-06-01",
+      "feature": "thinking + history",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "previous generation control",
+      "streaming": "not requested",
+      "state": "signed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "am",
+        "acDep"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Separate header and model rules; replay opaque blocks unchanged."
+    },
+    {
+      "id": "sonnet-5-6",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "claude-sonnet-5-6",
+      "egress": "anthropic:v1@2026-10-21",
+      "feature": "thinking + history",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "adaptive",
+      "streaming": "not requested",
+      "state": "signed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ag",
+        "sonnet-5-6"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Separate header and model rules; replay opaque blocks unchanged."
+    },
+    {
+      "id": "async",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "Claude Messages family",
+      "egress": "anthropic:v1@2026-10-21",
+      "feature": "async results",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "wait_20261101",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "running → completed or failed",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "conditional",
+      "sources": [
+        "async",
+        "ac"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/refresh_test.go#TestRefreshRunningTool"
+      },
+      "limitation": "Direct custom tool and wait required. Do not equate running with completion."
+    },
+    {
+      "id": "pdf",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "anthropic",
+      "model": "Claude Messages family",
+      "egress": "anthropic:v1@2026-10-21",
+      "feature": "PDF",
+      "inputs": "PDF + text",
+      "outputs": "text",
+      "combination": "user blocks",
+      "formats": "document",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ag",
+        "ac"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "messages",
+        "native"
+      ],
+      "target": "R02",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check citations and block role; assistant document invalid on this revision."
+    },
+    {
+      "id": "gemini-helium",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "google",
+      "model": "gemini-helium",
+      "egress": "gemini:v1",
+      "feature": "version and signature",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "functionCall",
+      "reasoning": "opaque signature",
+      "streaming": "not requested",
+      "state": "thoughtSignature",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "gsig",
+        "gm",
+        "go",
+        "gvers"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "gemini",
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Stable path distinct from registered beta ingress. Validate every signed part across turns."
+    },
+    {
+      "id": "gemini-control",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "google",
+      "model": "gemini-4-hydrogen",
+      "egress": "gemini:v1",
+      "feature": "version and signature",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "functionCall",
+      "reasoning": "opaque signature",
+      "streaming": "not requested",
+      "state": "thoughtSignature",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "gsig",
+        "gm",
+        "go",
+        "gvers"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "gemini",
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Stable path distinct from registered beta ingress. Validate every signed part across turns."
+    },
+    {
+      "id": "gemini-neon",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "google",
+      "model": "gemini-4-neon",
+      "egress": "gemini:v1",
+      "feature": "version and signature",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "functionCall",
+      "reasoning": "opaque signature",
+      "streaming": "not requested",
+      "state": "thoughtSignature",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "gsig",
+        "gm",
+        "go",
+        "gvers"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "gemini",
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Stable path distinct from registered beta ingress. Validate every signed part across turns."
+    },
+    {
+      "id": "gemini-openai",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "google",
+      "model": "gemini-helium",
+      "egress": "openai:v1beta/openai",
+      "feature": "OpenAI facade",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "gcompat"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R04",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check final path; not the native generateContent codec."
+    },
+    {
+      "id": "family-azure-responses",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "azure",
+      "model": "Azure deployment ID",
+      "egress": "azure-openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "az",
+        "azres"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "responses"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Deployment in model slot; validate resource, region and key or Entra scope before routing."
+    },
+    {
+      "id": "family-vertex-gemini",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "gemini:v1beta",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "vertex",
+      "model": "Gemini on Google Cloud",
+      "egress": "vertex:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "gcloud",
+        "gauth",
+        "gvert"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "gemini"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Require project, location and authorization; compatible Chat facade is separate."
+    },
+    {
+      "id": "family-bedrock-messages",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "bedrock",
+      "model": "foundation model or inference profile",
+      "egress": "Converse:runtime",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "aws",
+        "awsapi",
+        "awscloud",
+        "awso"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "messages"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check AWS regional endpoint, modelId, IAM or Bedrock key and stream transport. Responses is separate."
+    },
+    {
+      "id": "family-openrouter-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "openrouter",
+      "model": "openai/gpt-5-mini",
+      "egress": "openrouter:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "provider.require_parameters defaults false",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "orr"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Pin backend and parameter requirements; an alias can change provider, cost and errors."
+    },
+    {
+      "id": "family-hashrate-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "hashrate",
+      "model": "unknown",
+      "egress": "unknown:unknown",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "limitation": "No verified public contract. Candidate under investigation only."
+    },
+    {
+      "id": "family-compatible-messages",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "compatible",
+      "model": "unknown",
+      "egress": "unknown:unknown",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "messages"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "limitation": "Require an independent Messages contract, beta and error envelope per intermediary."
+    },
+    {
+      "id": "family-deepseek-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "deepseek",
+      "model": "deepseek-flash",
+      "egress": "openai:rolling",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "reasoning_content replay with tools",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ds",
+        "dsm",
+        "dthink"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check reasoning_content replay with tools vs no tools, effort and cache counters."
+    },
+    {
+      "id": "family-deepseek-messages",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "anthropic:v1@2026-10-21",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "deepseek",
+      "model": "deepseek-v4-pro",
+      "egress": "anthropic:rolling",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "dscompat",
+        "dsm"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "messages"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check /anthropic prefix, unsupported blocks and stop reasons separately."
+    },
+    {
+      "id": "family-xai-responses",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "xai",
+      "model": "grok-4.7",
+      "egress": "responses:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "xai"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "responses"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Correlate function_call_output by call_id, not message ID."
+    },
+    {
+      "id": "family-mistral-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "mistral",
+      "model": "mistral-large-latest",
+      "egress": "openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "mist"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Moving alias; verify call IDs, parallelism and schema subset per release."
+    },
+    {
+      "id": "family-qwen-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "qwen",
+      "model": "Qwen Plus",
+      "egress": "openai:compatible-mode/v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "qwen"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Verify region, function history and thinking mode by model, not image host."
+    },
+    {
+      "id": "family-moonshot-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "moonshot",
+      "model": "kimi-k3.2-flash",
+      "egress": "openai:rolling",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "preserved",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "kimi"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Preserved Thinking always on; do not strip history. Check reasoning-token accounting."
+    },
+    {
+      "id": "family-zhipu-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "zhipu",
+      "model": "glm-5.4",
+      "egress": "openai:rolling",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "glm"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Z.AI function example does not validate CN coding or speech endpoints."
+    },
+    {
+      "id": "family-minimax-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "minimax",
+      "model": "MiniMax-M4",
+      "egress": "openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "reasoning_effort",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "mini"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check effort and US eligibility; text preset is not the CN media host."
+    },
+    {
+      "id": "family-siliconflow-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "siliconflow",
+      "model": "Qwen/Qwen3-32B",
+      "egress": "openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "sf"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Function tool schema only; verify served model and region independently."
+    },
+    {
+      "id": "family-groq-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "groq",
+      "model": "llama-3.1-8b-instant",
+      "egress": "openai:openai/v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "groq",
+        "gchat"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check unsupported messages[].name; listing does not grant model access."
+    },
+    {
+      "id": "family-together-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "together",
+      "model": "Together function-calling models",
+      "egress": "openai:rolling",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "tog"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Validate tool_calls, history and streamed arguments on selected model."
+    },
+    {
+      "id": "family-fireworks-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "fireworks",
+      "model": "accounts/fireworks/models/kimi-k2-instruct-0905",
+      "egress": "openai:rolling",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "fire"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Guide example, not current availability or general strict-schema support."
+    },
+    {
+      "id": "family-vllm-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "vllm",
+      "model": "template-selected model",
+      "egress": "openai:v1@v0.36.0",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "function replay target",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "vllm",
+        "vllmd",
+        "vtool"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Pin served name, task, parser, template and automatic tool choice."
+    },
+    {
+      "id": "family-ollama-responses",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "responses:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "ollama",
+      "model": "gpt-oss:20b",
+      "egress": "responses:v1@v0.40.26",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "stateless control",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ol",
+        "ollama"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "responses"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check local vs cloud; do not assume server-side conversation replay."
+    },
+    {
+      "id": "family-llama.cpp-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "llama.cpp",
+      "model": "GGUF chat model",
+      "egress": "openai:v1@v1.2.0",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "ll",
+        "llama.cpp"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Pin server build, Jinja template and reasoning format; test SSE parser."
+    },
+    {
+      "id": "family-stepfun-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "stepfun",
+      "model": "step-3.7-flash",
+      "egress": "openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "stepapi"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Preset example; verify requested tools and usage independently."
+    },
+    {
+      "id": "family-baichuan-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "baichuan",
+      "model": "unknown",
+      "egress": "openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "baichuan"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Preset only; no verified schema for this URL."
+    },
+    {
+      "id": "family-yolorouter-chat",
+      "tier": "B",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "generate",
+      "mode": "json",
+      "profile": "yolorouter",
+      "model": "unknown",
+      "egress": "openai:v1",
+      "feature": "candidate contract",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry",
+        "chat"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "limitation": "Preset declares extra wires; no hosted behavior inferred."
+    },
+    {
+      "id": "image-gpt-image-2.5-sunburst-generate",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "generations",
+      "mode": "json",
+      "profile": "openai",
+      "model": "gpt-image-2.5-sunburst",
+      "egress": "images:v1",
+      "feature": "image generate",
+      "inputs": "text",
+      "outputs": "image",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oimg"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Generic generations and edits; verify mask and multipart, SSE partials, qwen-image-/wanx-/wan2. size spelling."
+    },
+    {
+      "id": "image-gpt-image-2.5-sunburst-edit",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "edits",
+      "mode": "multipart",
+      "profile": "openai",
+      "model": "gpt-image-2.5-sunburst",
+      "egress": "images:v1",
+      "feature": "image edit",
+      "inputs": "text + image",
+      "outputs": "image",
+      "combination": "edit with reference",
+      "formats": "multipart",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oimg"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Generic generations and edits; verify mask and multipart, SSE partials, qwen-image-/wanx-/wan2. size spelling."
+    },
+    {
+      "id": "image-gpt-image-2.5-sunburst-stream",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "generations",
+      "mode": "stream",
+      "profile": "openai",
+      "model": "gpt-image-2.5-sunburst",
+      "egress": "images:v1",
+      "feature": "image stream",
+      "inputs": "text",
+      "outputs": "image",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oimg"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Generic generations and edits; verify mask and multipart, SSE partials, qwen-image-/wanx-/wan2. size spelling."
+    },
+    {
+      "id": "dash-image-qwen-image-2.0-pro-generate",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "generations",
+      "mode": "json",
+      "profile": "qwen",
+      "model": "qwen-image-2.0-pro",
+      "egress": "multimodal-generation:api/v1",
+      "feature": "image generate",
+      "inputs": "text",
+      "outputs": "image",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "dashi"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Regional origin /api/v1/services/aigc/multimodal-generation/generation. Generation and edits; test URL-only, no mask and no stream gates."
+    },
+    {
+      "id": "dash-image-qwen-image-2.0-pro-edit",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "edits",
+      "mode": "multipart",
+      "profile": "qwen",
+      "model": "qwen-image-2.0-pro",
+      "egress": "multimodal-generation:api/v1",
+      "feature": "image edit",
+      "inputs": "text + image",
+      "outputs": "image",
+      "combination": "edit with reference",
+      "formats": "multipart",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "dashi"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Regional origin /api/v1/services/aigc/multimodal-generation/generation. Generation and edits; test URL-only, no mask and no stream gates."
+    },
+    {
+      "id": "kling-image-kling-v3-generate",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "generations",
+      "mode": "json",
+      "profile": "kling",
+      "model": "kling-v3",
+      "egress": "images:v1",
+      "feature": "image generate",
+      "inputs": "text",
+      "outputs": "image",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_image_kling_test.go#TestKlingImageEndToEnd"
+      },
+      "limitation": "Synthetic kling-v3 generations submit, poll, URL result and cost. Not an edit or stream test."
+    },
+    {
+      "id": "kling-image-kling-image-o1-generate",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "images:v1",
+      "operation": "generations",
+      "mode": "json",
+      "profile": "kling",
+      "model": "kling-image-o1",
+      "egress": "omni-image:v1",
+      "feature": "image generate",
+      "inputs": "text",
+      "outputs": "image",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-image",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/protocols/images/kling_test.go#TestKlingImageModelAndPathRouting"
+      },
+      "limitation": "Model recognition and omni-image submit/poll path selection only. The gateway omni image test uses kling-v3-omni, not kling-image-o1."
+    },
+    {
+      "id": "speech",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "audio:v1",
+      "operation": "speech",
+      "mode": "binary",
+      "profile": "openai",
+      "model": "tts-1",
+      "egress": "audio:v1",
+      "feature": "speech output",
+      "inputs": "text",
+      "outputs": "audio",
+      "combination": "single",
+      "formats": "JSON → binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "characters",
+      "capability": "unknown",
+      "sources": [
+        "ospeech",
+        "oadep"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "speech",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Generic mp3 default; gateway character meter, not a quote."
+    },
+    {
+      "id": "mini-speech",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "audio:v1",
+      "operation": "speech",
+      "mode": "binary",
+      "profile": "minimax",
+      "model": "MiniMax speech",
+      "egress": "t2a_v2:v1",
+      "feature": "speech output",
+      "inputs": "text",
+      "outputs": "audio",
+      "combination": "single",
+      "formats": "JSON → binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "MiniMax characters",
+      "capability": "unknown",
+      "sources": [
+        "mcs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "mini-speech",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_audio_e2e_test.go#TestSpeechMiniMaxHexHappyPathBillsOfficialCharacters"
+      },
+      "limitation": "Forced MiniMax dialect: hex audio decoding and returned character usage on a synthetic mapping. No host or model verification."
+    },
+    {
+      "id": "zhipu-speech",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "audio:v1",
+      "operation": "speech",
+      "mode": "binary",
+      "profile": "zhipu",
+      "model": "glm-tts",
+      "egress": "audio:paas/v4",
+      "feature": "speech output",
+      "inputs": "text",
+      "outputs": "audio",
+      "combination": "single",
+      "formats": "JSON → binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "characters",
+      "capability": "unknown",
+      "sources": [
+        "zs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "zhipu-speech",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/service/providerclient/speech_probe_test.go#TestSpeechGenerationProbeOmitsVoiceWhereTheDialectDefaults"
+      },
+      "limitation": "Forced Zhipu probe for glm-tts: omits voice and requests WAV. Not a gateway relay, PCM or billing check."
+    },
+    {
+      "id": "silicon-speech",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "audio:v1",
+      "operation": "speech",
+      "mode": "binary",
+      "profile": "siliconflow",
+      "model": "SiliconFlow speech",
+      "egress": "audio:v1",
+      "feature": "speech output",
+      "inputs": "text",
+      "outputs": "audio",
+      "combination": "single",
+      "formats": "JSON → binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "UTF-8 bytes",
+      "capability": "unknown",
+      "sources": [
+        "scn"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "silicon-speech",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_audio_e2e_test.go#TestSpeechSiliconFlowMeterCountsBytes"
+      },
+      "limitation": "Forced SiliconFlow dialect: UTF-8 byte meter and settlement only. No voice or format coverage inferred."
+    },
+    {
+      "id": "dash-video-create",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "create",
+      "mode": "job",
+      "profile": "qwen",
+      "model": "wan2.7-t2v",
+      "egress": "DashScope:api/v1",
+      "feature": "job create",
+      "inputs": "prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "dashv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd"
+      },
+      "limitation": "Synthetic job: prompt submit and mapped model or path. No external job or provider availability claim."
+    },
+    {
+      "id": "dash-video-status",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "status",
+      "mode": "job",
+      "profile": "qwen",
+      "model": "wan2.7-t2v",
+      "egress": "DashScope:api/v1",
+      "feature": "job status",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "dashv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd"
+      },
+      "limitation": "Synthetic job: poll for completed status. No external job or provider availability claim."
+    },
+    {
+      "id": "dash-video-content",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "content",
+      "mode": "job",
+      "profile": "qwen",
+      "model": "wan2.7-t2v",
+      "egress": "DashScope:api/v1",
+      "feature": "job content",
+      "inputs": "job ID",
+      "outputs": "video",
+      "combination": "single",
+      "formats": "binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "dashv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestVideoSubmitAndPollEndToEnd"
+      },
+      "limitation": "Synthetic job: proxy returned MP4 bytes. No external job or provider availability claim."
+    },
+    {
+      "id": "dash-video-cancel",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "cancel",
+      "mode": "job",
+      "profile": "qwen",
+      "model": "wan2.7-t2v",
+      "egress": "DashScope:api/v1",
+      "feature": "job cancel",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "dashv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-video",
+        "video",
+        "media-probe",
+        "cancel"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/video_cancel_test.go#TestCancelForwarding"
+      },
+      "limitation": "Synthetic job: POST to the pending task cancel endpoint. No general retry or settlement claim."
+    },
+    {
+      "id": "dash-video-extensions",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "extensions",
+      "mode": "job",
+      "profile": "qwen",
+      "model": "wan2.7-i2v",
+      "egress": "DashScope:api/v1",
+      "feature": "job extensions",
+      "inputs": "source job + prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "dashv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "dash-video",
+        "video",
+        "media-probe",
+        "extend"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/video_extension_test.go#TestExtensionRowAndReserve"
+      },
+      "limitation": "Synthetic wan2.7-i2v extension: source job, capped output duration and reservation. Not a completed job."
+    },
+    {
+      "id": "ark-video-create",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "create",
+      "mode": "job",
+      "profile": "volcengine",
+      "model": "doubao-seedance-2-5-260628",
+      "egress": "Ark:api/v3",
+      "feature": "job create",
+      "inputs": "prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video tokens",
+      "capability": "unknown",
+      "sources": [
+        "ark"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "ark-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+    },
+    {
+      "id": "ark-video-status",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "status",
+      "mode": "job",
+      "profile": "volcengine",
+      "model": "doubao-seedance-2-5-260628",
+      "egress": "Ark:api/v3",
+      "feature": "job status",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video tokens",
+      "capability": "unknown",
+      "sources": [
+        "ark"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "ark-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+    },
+    {
+      "id": "ark-video-content",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "content",
+      "mode": "job",
+      "profile": "volcengine",
+      "model": "doubao-seedance-2-5-260628",
+      "egress": "Ark:api/v3",
+      "feature": "job content",
+      "inputs": "job ID",
+      "outputs": "video",
+      "combination": "single",
+      "formats": "binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video tokens",
+      "capability": "unknown",
+      "sources": [
+        "ark"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "ark-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+    },
+    {
+      "id": "ark-video-cancel",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "cancel",
+      "mode": "job",
+      "profile": "volcengine",
+      "model": "doubao-seedance-2-5-260628",
+      "egress": "Ark:api/v3",
+      "feature": "job cancel",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video tokens",
+      "capability": "unknown",
+      "sources": [
+        "ark"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "ark-video",
+        "video",
+        "media-probe",
+        "cancel"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+    },
+    {
+      "id": "ark-video-extensions",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "extensions",
+      "mode": "job",
+      "profile": "volcengine",
+      "model": "doubao-seedance-2-5-260628",
+      "egress": "Ark:api/v3",
+      "feature": "job extensions",
+      "inputs": "source job + prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video tokens",
+      "capability": "unknown",
+      "sources": [
+        "ark"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "ark-video",
+        "video",
+        "media-probe",
+        "extend"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Check task ownership, exact upstream path, retries and single settlement. Documentation does not establish every operation."
+    },
+    {
+      "id": "kling-video-create",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "create",
+      "mode": "job",
+      "profile": "kling",
+      "model": "kling-4.0",
+      "egress": "Kling:unversioned",
+      "feature": "job create",
+      "inputs": "prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestKling40SubmitsWithinItsRange"
+      },
+      "limitation": "Synthetic job: prompt submit and mapped model or path. No external job or provider availability claim."
+    },
+    {
+      "id": "kling-video-status",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "status",
+      "mode": "job",
+      "profile": "kling",
+      "model": "kling-4.0",
+      "egress": "Kling:unversioned",
+      "feature": "job status",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestKling40SubmitsWithinItsRange"
+      },
+      "limitation": "Synthetic job: poll for completed status. No external job or provider availability claim."
+    },
+    {
+      "id": "kling-video-content",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "content",
+      "mode": "job",
+      "profile": "kling",
+      "model": "kling-4.0",
+      "egress": "Kling:unversioned",
+      "feature": "job content",
+      "inputs": "job ID",
+      "outputs": "video",
+      "combination": "single",
+      "formats": "binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestKlingSlotsE2E"
+      },
+      "limitation": "Synthetic job: proxy returned MP4 bytes. No external job or provider availability claim."
+    },
+    {
+      "id": "kling-video-cancel",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "cancel",
+      "mode": "job",
+      "profile": "kling",
+      "model": "kling-4.0",
+      "egress": "Kling:unversioned",
+      "feature": "job cancel",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-video",
+        "video",
+        "media-probe",
+        "cancel"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "No corresponding upstream branch identified; test local behavior."
+    },
+    {
+      "id": "kling-video-extensions",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "extensions",
+      "mode": "job",
+      "profile": "kling",
+      "model": "kling-4.0",
+      "egress": "Kling:unversioned",
+      "feature": "job extensions",
+      "inputs": "source job + prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "kdocs"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "kling-video",
+        "video",
+        "media-probe",
+        "extend"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "No corresponding upstream branch identified; test local behavior."
+    },
+    {
+      "id": "mini-video-create",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "create",
+      "mode": "job",
+      "profile": "minimax",
+      "model": "MiniMax-H3",
+      "egress": "MiniMax:v2",
+      "feature": "job create",
+      "inputs": "prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "mcv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "mini-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd"
+      },
+      "limitation": "Synthetic job: prompt submit and mapped model or path. No external job or provider availability claim."
+    },
+    {
+      "id": "mini-video-status",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "status",
+      "mode": "job",
+      "profile": "minimax",
+      "model": "MiniMax-H3",
+      "egress": "MiniMax:v2",
+      "feature": "job status",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "mcv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "mini-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd"
+      },
+      "limitation": "Synthetic job: poll for completed status. No external job or provider availability claim."
+    },
+    {
+      "id": "mini-video-content",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "content",
+      "mode": "job",
+      "profile": "minimax",
+      "model": "MiniMax-H3",
+      "egress": "MiniMax:v2",
+      "feature": "job content",
+      "inputs": "job ID",
+      "outputs": "video",
+      "combination": "single",
+      "formats": "binary",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "mcv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "mini-video",
+        "video",
+        "media-probe"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/modality_video_e2e_test.go#TestMiniMaxVideoSubmitAndPollEndToEnd"
+      },
+      "limitation": "Synthetic job: proxy returned MP4 bytes. No external job or provider availability claim."
+    },
+    {
+      "id": "mini-video-cancel",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "cancel",
+      "mode": "job",
+      "profile": "minimax",
+      "model": "MiniMax-H3",
+      "egress": "MiniMax:v2",
+      "feature": "job cancel",
+      "inputs": "job ID",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "mcv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "mini-video",
+        "video",
+        "media-probe",
+        "cancel"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/video_cancel_test.go#TestCancelForwarding"
+      },
+      "limitation": "Synthetic job: DELETE of the queued task. No general retry or settlement claim."
+    },
+    {
+      "id": "mini-video-extensions",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "videos:v1",
+      "operation": "extensions",
+      "mode": "job",
+      "profile": "minimax",
+      "model": "MiniMax-H3",
+      "egress": "MiniMax:v2",
+      "feature": "job extensions",
+      "inputs": "source job + prompt",
+      "outputs": "job status",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "provider task",
+      "price": "unknown",
+      "units": "video seconds",
+      "capability": "unknown",
+      "sources": [
+        "mcv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "mini-video",
+        "video",
+        "media-probe",
+        "extend"
+      ],
+      "target": "R10",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "No corresponding upstream branch identified; test local behavior."
+    },
+    {
+      "id": "local-catalog",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "models:v1",
+      "operation": "catalog",
+      "mode": "json",
+      "profile": "router",
+      "model": "synthetic fixture",
+      "egress": "models:v1",
+      "feature": "alias and override",
+      "inputs": "model ID",
+      "outputs": "metadata",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "catalog",
+        "registry"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/models_test.go#TestRetrieveModel_Found"
+      },
+      "limitation": "Public model ID alpha in the authorized JSON lookup. Does not establish upstream alias mapping or price overrides."
+    },
+    {
+      "id": "local-probe",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "admin:db5166b",
+      "operation": "probe",
+      "mode": "json",
+      "profile": "router",
+      "model": "synthetic fixture",
+      "egress": "openai:v1",
+      "feature": "single probe vs bulk",
+      "inputs": "model ID",
+      "outputs": "metadata",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "probe",
+        "media-probe"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/service/modeladmin/provider_model_probe_test.go#TestProbeProviderModelShapeFollowsTheDeclaration"
+      },
+      "limitation": "Single-model service probe: text declaration selects basic and vision checks on a fake client. No bulk comparison or HTTP transport verified."
+    },
+    {
+      "id": "local-mix",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "mix",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-observe",
+      "egress": "openai:v1",
+      "feature": "mixed input integrity",
+      "inputs": "text + image + audio + video + file + video URL",
+      "outputs": "text",
+      "combination": "mixed",
+      "formats": "JSON: PNG, WAV, MP4, PDF, MP3, TXT, JPEG, WebM, HTTPS reference",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "replayed history",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "native"
+      ],
+      "target": "R02",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "lab/e2e/native-input.spec.mjs#public relay preserves ordered mixed attachments and refuses unknown references locally"
+      },
+      "limitation": "Chat JSON case: ordered roles, text and attachment hashes; URL compared as a string, not fetched. No matching baseline run attributed."
+    },
+    {
+      "id": "local-skip",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "skip",
+      "mode": "json",
+      "profile": "router",
+      "model": "compatible-only",
+      "egress": "openai:v1",
+      "feature": "skip incompatible candidate",
+      "inputs": "text + video + file + audio + text",
+      "outputs": "text",
+      "combination": "interleaved",
+      "formats": "JSON: inline MP4, PDF, WAV",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "native",
+        "delivery"
+      ],
+      "target": "R03",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "success",
+        "route": "native",
+        "evidence": "gateway",
+        "test": "internal/gateway/refresh_relay_test.go#TestRefreshSkipIncompatibleMapping"
+      },
+      "limitation": "Chat alias lab: skip text-only first-only; one dispatch with the video marker to compatible-only, HTTP 200 and OK. Not a full payload comparison."
+    },
+    {
+      "id": "local-cancel",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "cancel",
+      "mode": "stream",
+      "profile": "router",
+      "model": "actual",
+      "egress": "openai:v1",
+      "feature": "client cancellation",
+      "inputs": "text + video + file + audio + text",
+      "outputs": "no headers or first text delta; logged 499",
+      "combination": "interleaved",
+      "formats": "JSON: inline MP4, PDF, WAV → SSE",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "native",
+        "delivery"
+      ],
+      "target": "R07",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "gateway",
+        "test": "internal/gateway/refresh_relay_test.go#TestRefreshCancelWithMedia"
+      },
+      "limitation": "Chat alias lab: mock observes the video marker and cancellation before headers or after the first delta. One attempt, persisted 499, marker absent from body logs. Not a completed stream."
+    },
+    {
+      "id": "local-terminal",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "terminal",
+      "mode": "stream",
+      "profile": "router",
+      "model": "private",
+      "egress": "openai:v1",
+      "feature": "terminal without EOF and multiline alias rewrite",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "SSE",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "SSE",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "delivery"
+      ],
+      "target": "R08",
+      "before": {
+        "result": "failed",
+        "route": "native",
+        "evidence": "unit",
+        "test": "internal/gateway/refresh_stream_test.go#TestRefreshTerminalWithoutEOF"
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/refresh_stream_test.go#TestRefreshTerminalWithoutEOF"
+      },
+      "limitation": "Chat stream pump only: rewrite private to lab, preserve usage, one sentinel, no read past completion. Baseline failures G06/G07; no provider timing claim."
+    },
+    {
+      "id": "local-repair",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "repair",
+      "mode": "json",
+      "profile": "router",
+      "model": "actual → fallback",
+      "egress": "openai:v1",
+      "feature": "video URL failover policy",
+      "inputs": "video URL",
+      "outputs": "HTTP 502",
+      "combination": "single",
+      "formats": "JSON: video_url (HTTPS)",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "native",
+        "delivery"
+      ],
+      "target": "R09",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "gateway",
+        "test": "internal/gateway/native_input_retry_test.go#TestNativeInputURLFailover"
+      },
+      "limitation": "Chat alias lab: mock returns 502 on every attempt and checks the original URL. Unknown and inline-only policies send once; confirmed URL fallback sends twice. Final 502 in all cases, not a successful retry or a local refusal."
+    },
+    {
+      "id": "local-fallback",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "fallback",
+      "mode": "json",
+      "profile": "router",
+      "model": "synthetic fixture",
+      "egress": "openai:v1",
+      "feature": "opt-in image description",
+      "inputs": "text + image",
+      "outputs": "text",
+      "combination": "mixed",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "native"
+      ],
+      "target": "R09",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "limitation": "Compare against independent receiver; distinguish upstream refusal, local rejection and missing client content."
+    },
+    {
+      "id": "local-usage",
+      "tier": "A",
+      "client": "HTTP/1.1",
+      "ingress": "openai:v1",
+      "operation": "usage",
+      "mode": "json",
+      "profile": "router",
+      "model": "synthetic fixture",
+      "egress": "openai:v1",
+      "feature": "cost, cache, error and retry",
+      "inputs": "text",
+      "outputs": "text",
+      "combination": "single",
+      "formats": "JSON",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "delivery"
+      ],
+      "target": "R11",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "unit",
+        "test": "internal/gateway/price_snapshot_test.go#TestPriceSnapshotComesFromTheAttemptThatPriced"
+      },
+      "limitation": "Chat JSON: first candidate returns 502; settled prices are those of the serving candidate. Cache accounting is not exercised here."
+    },
+    {
+      "id": "local-client",
+      "tier": "A",
+      "client": "hermes-agent@v1.0.2",
+      "ingress": "responses:v1",
+      "operation": "client",
+      "mode": "json",
+      "profile": "router",
+      "model": "lab-observe",
+      "egress": "openai:v1",
+      "feature": "Hermes attachment serialization",
+      "inputs": "text + WAV or text + PDF",
+      "outputs": "input_text only before HTTP; text-only reply",
+      "combination": "two separate turns",
+      "formats": "Chat input_audio (WAV) or file (PDF) → Responses input",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "unknown",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [],
+      "checked": "2026-12-29",
+      "adapters": [
+        "native",
+        "responses",
+        "chat"
+      ],
+      "target": "R12",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "none",
+        "test": null
+      },
+      "after": {
+        "result": "failed",
+        "route": "unknown",
+        "evidence": "sdk",
+        "test": "lab/sdk/hermes_smoke.py#def adapters("
+      },
+      "limitation": "Installed v1.0.2 (750c82d): the Responses converter drops WAV and PDF separately before HTTP. The lab maps Responses to Chat. Chat PDF survives as a control. Release v1.1.2 was not run."
+    },
+    {
+      "id": "scope-interactions",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "interactions:v1beta",
+      "operation": "interactions",
+      "mode": "assessment",
+      "profile": "google",
+      "model": "Gemini",
+      "egress": "interactions:v1beta",
+      "feature": "interactions",
+      "inputs": "unknown",
+      "outputs": "unknown",
+      "combination": "single",
+      "formats": "operation specific",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "resource binding required",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "inter",
+        "sig"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "deferred",
+        "route": "not_implemented",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Separate lifecycle and state ownership."
+    },
+    {
+      "id": "scope-agents",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "agents:beta",
+      "operation": "sessions",
+      "mode": "assessment",
+      "profile": "openai",
+      "model": "Agents",
+      "egress": "agents:beta",
+      "feature": "sessions",
+      "inputs": "unknown",
+      "outputs": "unknown",
+      "combination": "single",
+      "formats": "operation specific",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "resource binding required",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "agent"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "deferred",
+        "route": "not_implemented",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Persist session and action ownership."
+    },
+    {
+      "id": "scope-realtime",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "realtime:v1",
+      "operation": "session",
+      "mode": "assessment",
+      "profile": "openai",
+      "model": "Realtime",
+      "egress": "realtime:v1",
+      "feature": "session",
+      "inputs": "unknown",
+      "outputs": "unknown",
+      "combination": "single",
+      "formats": "operation specific",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "resource binding required",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oliv"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "deferred",
+        "route": "not_implemented",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "New transport and metering."
+    },
+    {
+      "id": "scope-live",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "live:v1beta",
+      "operation": "session",
+      "mode": "assessment",
+      "profile": "google",
+      "model": "Gemini Live",
+      "egress": "live:v1beta",
+      "feature": "session",
+      "inputs": "unknown",
+      "outputs": "unknown",
+      "combination": "single",
+      "formats": "operation specific",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "resource binding required",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "live",
+        "gvers"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "deferred",
+        "route": "not_implemented",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Bidirectional session, not SSE."
+    },
+    {
+      "id": "scope-upload",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "uploads:v1",
+      "operation": "upload",
+      "mode": "assessment",
+      "profile": "openai",
+      "model": "file resource",
+      "egress": "uploads:v1",
+      "feature": "upload",
+      "inputs": "unknown",
+      "outputs": "unknown",
+      "combination": "single",
+      "formats": "operation specific",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "resource binding required",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "oafiles"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "deferred",
+        "route": "not_implemented",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Owner-scoped parts, storage and cleanup."
+    },
+    {
+      "id": "scope-batch",
+      "tier": "C",
+      "client": "HTTP/1.1",
+      "ingress": "batches:v1",
+      "operation": "batch",
+      "mode": "assessment",
+      "profile": "openai",
+      "model": "batch eligible models",
+      "egress": "batches:v1",
+      "feature": "batch",
+      "inputs": "unknown",
+      "outputs": "unknown",
+      "combination": "single",
+      "formats": "operation specific",
+      "limits": "unknown",
+      "tools": "unknown",
+      "reasoning": "unknown",
+      "streaming": "not requested",
+      "state": "resource binding required",
+      "price": "unknown",
+      "units": "unknown",
+      "capability": "unknown",
+      "sources": [
+        "batch"
+      ],
+      "checked": "2026-12-29",
+      "adapters": [
+        "registry"
+      ],
+      "target": "R05",
+      "before": {
+        "result": "unknown",
+        "route": "unknown",
+        "evidence": "documentation",
+        "test": null
+      },
+      "after": {
+        "result": "deferred",
+        "route": "not_implemented",
+        "evidence": "documentation",
+        "test": null
+      },
+      "limitation": "Durable execution and settlement."
+    }
+  ]
+}

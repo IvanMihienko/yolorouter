@@ -3,6 +3,7 @@ package claude
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"strings"
 
 	"github.com/yolorouter/yolorouter/internal/protocols"
@@ -28,7 +29,11 @@ type claudeRequestWire struct {
 	Stream        bool                `json:"stream,omitempty"`
 	Tools         []claudeToolWire    `json:"tools,omitempty"`
 	ToolChoice    json.RawMessage     `json:"tool_choice,omitempty"`
-	Thinking      *claudeThinkingWire `json:"thinking,omitempty"`
+	OutputConfig  struct {
+		Format *protocols.IRResponseFormat `json:"format"`
+	} `json:"output_config"`
+	OutputFormat *protocols.IRResponseFormat `json:"output_format"`
+	Thinking     *claudeThinkingWire         `json:"thinking,omitempty"`
 }
 
 type claudeMessageWire struct {
@@ -46,6 +51,7 @@ type claudeContentBlockWire struct {
 	Content   json.RawMessage    `json:"content,omitempty"`
 	IsError   bool               `json:"is_error,omitempty"`
 	Thinking  string             `json:"thinking,omitempty"`
+	Signature string             `json:"signature"`
 	Source    *claudeImageSource `json:"source,omitempty"`
 }
 
@@ -60,6 +66,7 @@ type claudeToolWire struct {
 	Type        string          `json:"type,omitempty"`
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
+	Strict      bool            `json:"strict"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 }
 
@@ -83,7 +90,7 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 			TopK:          wire.TopK,
 			StopSequences: wire.StopSequences,
 		},
-		SourceProtocol: "anthropic",
+		SourceProtocol: "anthropic", RawBody: body, Vendor: protocols.NewVendorBag(),
 	}
 	if wire.MaxTokens > 0 {
 		mt := wire.MaxTokens
@@ -99,6 +106,42 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 		return nil, fmt.Errorf("decode messages: %w", err)
 	}
 	ir.Messages = messages
+	ir.ResponseFormat = wire.OutputConfig.Format
+	if ir.ResponseFormat == nil {
+		ir.ResponseFormat = wire.OutputFormat
+	}
+	if ir.ResponseFormat != nil {
+		ir.ResponseFormat.Strict = true
+	}
+	var choice struct {
+		Disable *bool `json:"disable_parallel_tool_use"`
+	}
+	if json.Unmarshal(wire.ToolChoice, &choice) == nil && choice.Disable != nil {
+		ir.Vendor.Set("parallel_tool_calls", !*choice.Disable)
+	}
+	bound := false
+	for _, tool := range wire.Tools {
+		if tool.Type != "" && tool.Type != "custom" {
+			bound = true
+		}
+	}
+	for _, m := range wire.Messages {
+		var blocks []struct {
+			Type, Signature, Status string
+			Caller                  json.RawMessage
+		}
+		if json.Unmarshal(m.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if b.Signature != "" || b.Status != "" || b.Caller != nil || b.Type == "redacted_thinking" || b.Type == "server_tool_use" || strings.HasSuffix(b.Type, "_tool_result") {
+				bound = true
+			}
+		}
+	}
+	if bound {
+		agent.Bind(ir, "messages", "tools", "thinking")
+	}
 
 	// tools
 	if len(wire.Tools) > 0 {
@@ -268,10 +311,10 @@ func decodeClaudeMessages(wires []claudeMessageWire) ([]protocols.IRMessage, err
 					},
 				})
 			case "thinking":
-				if b.Thinking == "" {
+				if b.Thinking == "" && b.Signature == "" {
 					continue
 				}
-				current.Content = append(current.Content, protocols.BlockThinking{Thinking: b.Thinking})
+				current.Content = append(current.Content, protocols.BlockThinking{Thinking: b.Thinking, Signature: b.Signature})
 				hasContent = true
 			}
 		}
@@ -312,7 +355,7 @@ func decodeClaudeTools(wires []claudeToolWire) []protocols.IRToolSpec {
 		out = append(out, protocols.IRToolSpec{
 			Name:        t.Name,
 			Description: t.Description,
-			Parameters:  t.InputSchema,
+			Parameters:  t.InputSchema, Strict: t.Strict,
 		})
 	}
 	return out

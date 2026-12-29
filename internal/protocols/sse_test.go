@@ -1,6 +1,13 @@
 package protocols
 
-import "testing"
+import (
+	"bufio"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"testing/iotest"
+)
 
 func TestSSEFrameEnd(t *testing.T) {
 	tests := []struct {
@@ -93,5 +100,50 @@ func TestSSEDataPayloadStartDoesNotTrim(t *testing.T) {
 	}
 	if _, ok := SSEDataPayloadStart([]byte(line)); ok {
 		t.Fatalf("SSEDataPayloadStart(%q) = ok, want not a data line — the verbatim side must not trim", line)
+	}
+}
+
+func TestSSEScannerEventLimits(t *testing.T) {
+	for _, wire := range []string{
+		"data:" + strings.Repeat("x", 64),
+		"data:{\n" + strings.Repeat("data: \n", 10) + "data:}\n\n",
+		strings.Repeat(": heartbeat\n", 8),
+		strings.Repeat("data:{}\n", 10),
+	} {
+		s := NewSSEScanner(strings.NewReader(wire), ProtocolOpenAI, 64)
+		for s.Scan() {
+		}
+		if !errors.Is(s.Err(), bufio.ErrTooLong) {
+			t.Errorf("%q: expected overflow, got %v", wire, s.Err())
+		}
+	}
+}
+
+func TestSSEScannerFragmentation(t *testing.T) {
+	const fields = "event: delta\nid: 7\ndata:{\"text\":\n: ping\nretry: 25\ndata: \"ok\"}\n\n"
+	const malformed = "data:{\"text\":\"a\ndata:b\"}\n\n"
+	const lookalikes = ": [DONE]\n\ndata:{\"nested\":{\"type\":\"response.completed\"}}\n\n"
+	const terminal = "data:{\"type\":\"response.done\"}\nid: 9\n\n"
+	wire := strings.ReplaceAll(fields+malformed+lookalikes+terminal, "\n", "\r\n")
+	s := NewSSEScanner(io.MultiReader(iotest.OneByteReader(strings.NewReader(wire)), iotest.ErrReader(errors.New("unexpected read"))), ProtocolResponses, 128)
+	var got, raw strings.Builder
+	s.onLine = func(line []byte) { raw.Write(line) }
+	for s.Scan() {
+		got.Write(s.Bytes())
+	}
+	want := "event: delta\nid: 7\ndata:{\"text\":\"ok\"}\n: ping\nretry: 25\n\n" + malformed + lookalikes + terminal
+	if raw.String() != fields+malformed+lookalikes+terminal {
+		t.Fatalf("unexpected upstream capture %q", raw.String())
+	}
+	if s.Err() != nil || got.String() != want {
+		t.Fatalf("got %q, err=%v; want %q", got.String(), s.Err(), want)
+	}
+}
+
+func TestSSEScannerDoesNotWaitForSeparatorOnCompleteData(t *testing.T) {
+	const line = "data:{\"choices\":[]}\n"
+	s := NewSSEScanner(io.MultiReader(strings.NewReader(line), iotest.ErrReader(errors.New("read ahead"))), ProtocolOpenAI, 128)
+	if !s.Scan() || string(s.Bytes()) != line || s.Err() != nil {
+		t.Fatalf("got %q, err=%v", s.Bytes(), s.Err())
 	}
 }

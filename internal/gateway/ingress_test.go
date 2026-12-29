@@ -298,9 +298,26 @@ func TestParseGeminiPathEmptyModelIsInvalid(t *testing.T) {
 	}
 }
 
+func TestGeminiStableActions(t *testing.T) {
+	for _, version := range []string{"v1", "v1beta"} {
+		for _, action := range []string{"generateContent", "streamGenerateContent"} {
+			path := "/" + version + "/models/lab:" + action
+			model, stream, ok := parseGeminiPath(path)
+			if !ok || model != "lab" || stream != (action == "streamGenerateContent") || !IsChatEndpoint(path) || IngressProtocol(path) != protocols.ProtocolGemini || !IsGeminiIngressPath(path) {
+				t.Errorf("unrecognized %s", path)
+			}
+		}
+	}
+	for _, path := range []string{"/v1/models", "/v1/models/lab", "/v1/models/team/lab"} {
+		if IsGeminiIngressPath(path) || IsChatEndpoint(path) {
+			t.Errorf("discovery incorrectly classified: %s", path)
+		}
+	}
+}
+
 func TestParseGeminiPathWrongPrefixIsInvalid(t *testing.T) {
-	if _, _, ok := parseGeminiPath("/v1/models/gemini-2.0-flash:generateContent"); ok {
-		t.Errorf("parseGeminiPath() ok = true, want false for a path missing the /v1beta/models/ prefix")
+	if _, _, ok := parseGeminiPath("/v2/models/gemini-2.0-flash:generateContent"); ok {
+		t.Errorf("unsupported version accepted")
 	}
 }
 

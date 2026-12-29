@@ -47,7 +47,10 @@ type InputPolicy struct {
 	MIME       []string `yaml:"mime,omitempty"`
 	InlineOnly bool     `yaml:"inline_only,omitempty"`
 	// Only enable for a mapping known to accept the original remote references.
-	AllowURLFallback bool `yaml:"allow_url_fallback,omitempty"`
+	AllowURLFallback     bool  `yaml:"allow_url_fallback,omitempty"`
+	LegacyResponsesAudio bool  `yaml:"legacy_responses_audio,omitempty"`
+	MaxTotalBytes        int64 `yaml:"max_total_bytes,omitempty"`
+	MaxParts             int   `yaml:"max_parts,omitempty"`
 }
 
 func (g GatewayConfig) InputFor(id uint) (InputPolicy, bool) {
@@ -703,7 +706,7 @@ func validate(cfg *Config) error {
 	}
 	if cfg.Gateway.CandidateInputs != nil {
 		for id, p := range *cfg.Gateway.CandidateInputs {
-			if id == 0 || p.MaxBytes < 0 {
+			if id == 0 || p.MaxBytes < 0 || p.MaxTotalBytes < 0 || p.MaxParts < 0 {
 				return fmt.Errorf("gateway: invalid candidate input policy")
 			}
 			for _, kind := range p.Modalities {

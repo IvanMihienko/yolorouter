@@ -151,9 +151,17 @@ jobs:
         run: go build -tags embed -o /dev/null ./cmd/yolorouter
       - name: Cross-compile check (windows)
         run: GOOS=windows GOARCH=amd64 go build ./...
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check protocol inventory offline
+        run: python3 docs/compatibility/check.py --self-test
+      - name: Install lab dependencies
+        run: npm ci --prefix lab --ignore-scripts --no-audit --no-fund
+      - name: Compare registered Playwright grid tests with the matrix
+        run: python3 docs/compatibility/check.py --registrations
       - name: Prepare isolated fixtures and Chromium
         run: |
-          npm ci --prefix lab --ignore-scripts --no-audit --no-fund
           node lab/prepare.mjs
           (cd lab && npx --no-install playwright install --with-deps chromium)
       - name: Verify the real fingerprint SSE endpoint offline
@@ -166,10 +174,21 @@ jobs:
             test "$(docker image inspect "yolorouter-lab:$arch" --format '{{.Architecture}}')" = "$arch"
           done
           docker tag yolorouter-lab:amd64 yolorouter-lab:stage
+      - name: Verify earlier and current SDK request snapshots on loopback
+        run: |
+          sdk=.scratch/protocol-refresh/sdk
+          python3 -m venv "$sdk/.venv"
+          python3 -m venv "$sdk/.earlier"
+          "$sdk/.venv/bin/python" -m pip install --only-binary=:all: -r lab/sdk/requirements.txt
+          "$sdk/.earlier/bin/python" -m pip install --only-binary=:all: -r lab/sdk/requirements-earlier.txt
+          bash lab/sdk/smoke.sh test
+          "$sdk/.earlier/bin/python" -IB lab/sdk/revisions.py earlier
+          "$sdk/.venv/bin/python" -IB lab/sdk/revisions.py current
       - name: Run browser and API regressions against the built image
         run: |
           bash lab/lab.sh stage --prebuilt
           bash lab/lab.sh test stage
+          bash lab/sdk/smoke.sh sdk-stage
       - name: Stop the isolated stack
         if: always()
         run: bash lab/lab.sh down

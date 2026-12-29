@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"net/http"
 	"strings"
 )
@@ -36,7 +37,10 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 	}
 
 	// Contents
-	contents := encodeGeminiMessages(ir.Messages)
+	contents, err := encodeGeminiMessages(ir.Messages)
+	if err != nil {
+		return nil, err
+	}
 	if len(contents) > 0 {
 		geminiReq["contents"] = contents
 	}
@@ -78,9 +82,12 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 	if len(ir.Tools) > 0 {
 		functions := make([]interface{}, 0, len(ir.Tools))
 		for _, t := range ir.Tools {
-			fn := map[string]interface{}{
-				"name":       t.Name,
-				"parameters": json.RawMessage(t.Parameters),
+			if t.Strict {
+				return nil, fmt.Errorf("%w: gemini cannot enforce strict function declarations", protocols.ErrIncompatibleRequest)
+			}
+			fn := map[string]any{"name": t.Name}
+			if len(t.Parameters) > 0 && string(t.Parameters) != "null" {
+				fn["parametersJsonSchema"] = t.Parameters
 			}
 			if t.Description != "" {
 				fn["description"] = t.Description
@@ -121,6 +128,9 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 		geminiReq["safetySettings"] = settings
 	}
 
+	if err := agent.Apply(ir, protocols.ProtocolGemini, geminiReq); err != nil {
+		return nil, err
+	}
 	data, err := json.Marshal(geminiReq)
 	if err != nil {
 		return nil, fmt.Errorf("marshal gemini request: %w", err)
@@ -128,35 +138,55 @@ func (RequestEncoder) EncodeRequest(ir *protocols.IRRequest) (json.RawMessage, e
 	return data, nil
 }
 
-func encodeGeminiMessages(messages []protocols.IRMessage) []interface{} {
+func encodeGeminiMessages(messages []protocols.IRMessage) ([]interface{}, error) {
 	var result []interface{}
+	names := map[string]string{}
+	var previousTool bool
 	for _, msg := range messages {
 		role := "user"
 		if msg.Role == protocols.RoleAssistant {
 			role = "model"
 		}
-
-		parts := encodeGeminiParts(msg)
-		if len(parts) == 0 && len(msg.ToolCalls) == 0 {
+		parts, err := encodeGeminiParts(msg, names)
+		if err != nil {
+			return nil, err
+		}
+		if len(parts) == 0 {
 			continue
 		}
-
-		// Tool results need "function" role
-		if msg.Role == protocols.RoleTool {
-			role = "function"
+		if msg.Role == protocols.RoleTool && previousTool {
+			last := result[len(result)-1].(map[string]any)
+			last["parts"] = append(last["parts"].([]any), parts...)
+		} else {
+			result = append(result, map[string]any{"role": role, "parts": parts})
 		}
-
-		content := map[string]interface{}{
-			"role":  role,
-			"parts": parts,
-		}
-		result = append(result, content)
+		previousTool = msg.Role == protocols.RoleTool
 	}
-	return result
+	return result, nil
 }
 
-func encodeGeminiParts(msg protocols.IRMessage) []interface{} {
+func functionPart(id, name string, args json.RawMessage, sig string) map[string]any {
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	fc := map[string]any{"name": name, "args": args}
+	if id != "" {
+		fc["id"] = id
+	}
+	part := map[string]any{"functionCall": fc}
+	if sig != "" {
+		part["thoughtSignature"] = sig
+	}
+	return part
+}
+
+func encodeGeminiParts(msg protocols.IRMessage, names map[string]string) ([]interface{}, error) {
 	var parts []interface{}
+	var sigs map[string]string
+	if len(msg.Meta) > 0 {
+		_ = json.Unmarshal(msg.Meta, &sigs)
+	}
+	seen := map[string]bool{}
 
 	for _, b := range msg.Content {
 		switch v := b.(type) {
@@ -183,58 +213,41 @@ func encodeGeminiParts(msg protocols.IRMessage) []interface{} {
 				})
 			}
 		case protocols.BlockToolUse:
-			var args map[string]interface{}
-			if json.Unmarshal(v.Input, &args) != nil {
-				args = map[string]interface{}{}
-			}
-			parts = append(parts, map[string]interface{}{
-				"functionCall": map[string]interface{}{
-					"name": v.Name,
-					"args": args,
-				},
-			})
+			names[v.ID] = v.Name
+			seen[v.ID] = true
+			parts = append(parts, functionPart(v.ID, v.Name, v.Input, sigs[v.ID]))
 		case protocols.BlockToolResult:
-			content := extractGeminiToolResultContent(v.Content)
-			parts = append(parts, map[string]interface{}{
-				"functionResponse": map[string]interface{}{
-					"name":     v.ToolUseID,
-					"response": map[string]interface{}{"result": content},
-				},
-			})
+			id := v.ToolUseID
+			if id == "" {
+				id = msg.ToolCallID
+			}
+			name := names[id]
+			if name == "" {
+				return nil, fmt.Errorf("%w: missing Gemini function name for tool result", protocols.ErrIncompatibleRequest)
+			}
+			var response any = v.Content
+			if len(v.Content) == 0 {
+				response = map[string]any{"result": ""}
+			} else if v.Content[0] != '{' {
+				key := "result"
+				if v.IsError {
+					key = "error"
+				}
+				response = map[string]any{key: v.Content}
+			}
+			parts = append(parts, map[string]any{"functionResponse": map[string]any{"id": id, "name": name, "response": response}})
 		}
 	}
-
-	// protocols.IRMessage.ToolCalls (OpenAI format)
 	for _, tc := range msg.ToolCalls {
-		var args map[string]interface{}
-		if json.Unmarshal([]byte(tc.Arguments), &args) != nil {
-			args = map[string]interface{}{}
+		if seen[tc.ID] {
+			continue
 		}
-		parts = append(parts, map[string]interface{}{
-			"functionCall": map[string]interface{}{
-				"name": tc.Name,
-				"args": args,
-			},
-		})
+		names[tc.ID] = tc.Name
+		args := strings.TrimSpace(tc.Arguments)
+		if args != "" && (!json.Valid([]byte(args)) || args[0] != '{') {
+			return nil, fmt.Errorf("%w: gemini requires object function arguments", protocols.ErrIncompatibleRequest)
+		}
+		parts = append(parts, functionPart(tc.ID, tc.Name, json.RawMessage(args), sigs[tc.ID]))
 	}
-
-	if len(parts) == 0 && msg.Role == protocols.RoleTool {
-		parts = append(parts, map[string]interface{}{"text": ""})
-	}
-	return parts
-}
-
-func extractGeminiToolResultContent(raw json.RawMessage) interface{} {
-	if len(raw) == 0 {
-		return ""
-	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return s
-	}
-	var obj interface{}
-	if json.Unmarshal(raw, &obj) == nil {
-		return obj
-	}
-	return string(raw)
+	return parts, nil
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/yolorouter/yolorouter/internal/protocols"
+	"github.com/yolorouter/yolorouter/internal/protocols/chat/agent"
 	"sort"
 	"strings"
 )
@@ -25,7 +26,18 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 		TopP            *float64        `json:"top_p,omitempty"`
 		Tools           json.RawMessage `json:"tools,omitempty"`
 		ToolChoice      json.RawMessage `json:"tool_choice,omitempty"`
-		Reasoning       json.RawMessage `json:"reasoning,omitempty"`
+		Text            struct {
+			Format *struct {
+				protocols.IRResponseFormat
+				Description *string
+			}
+		} `json:"text"`
+		Parallel     *bool           `json:"parallel_tool_calls"`
+		Previous     string          `json:"previous_response_id"`
+		Store        json.RawMessage `json:"store"`
+		Include      json.RawMessage `json:"include"`
+		Conversation json.RawMessage `json:"conversation"`
+		Reasoning    json.RawMessage `json:"reasoning,omitempty"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, fmt.Errorf("parse responses request: %w", err)
@@ -39,7 +51,7 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 			TopP:        req.TopP,
 			MaxTokens:   req.MaxOutputTokens,
 		},
-		SourceProtocol: "responses",
+		SourceProtocol: "responses", RawBody: body, Vendor: protocols.NewVendorBag(),
 	}
 
 	// instructions → system
@@ -56,19 +68,38 @@ func (RequestDecoder) DecodeRequest(body json.RawMessage, model string, isStream
 		return nil, err
 	}
 	irReq.Messages = messages
-	if systemFromInput != "" {
+	if f := req.Text.Format; f != nil {
+		irReq.ResponseFormat = &f.IRResponseFormat
+		if f.Description != nil {
+			irReq.Vendor.Set("agent.description", *f.Description)
+		}
+	}
+	if req.Parallel != nil {
+		irReq.Vendor.Set("parallel_tool_calls", *req.Parallel)
+	}
+	var items []struct{ Type string }
+	_ = json.Unmarshal(req.Input, &items)
+	tools, nativeTools := decodeResponsesTools(req.Tools)
+	irReq.Tools = tools
+	bound := nativeTools || req.Previous != "" || req.Conversation != nil && string(req.Conversation) != "null"
+	for _, item := range items {
+		switch item.Type {
+		case "", "message", "function_call", "function_call_output":
+		default:
+			bound = true
+		}
+	}
+	if bound {
+		agent.Bind(irReq, "previous_response_id", "conversation", "input", "tools", "include", "store", "tool_choice")
+	}
+	if !bound && (req.Store != nil || req.Include != nil) {
+		agent.Bind(irReq, "store", "include")
+	}
+	if !bound && systemFromInput != "" {
 		if irReq.System != "" {
 			irReq.System = systemFromInput + "\n\n" + irReq.System
 		} else {
 			irReq.System = systemFromInput
-		}
-	}
-
-	// tools
-	if len(req.Tools) > 0 {
-		tools, err := decodeResponsesTools(req.Tools)
-		if err == nil {
-			irReq.Tools = tools
 		}
 	}
 
@@ -301,32 +332,43 @@ func extractTextFromResponsesContent(raw json.RawMessage) string {
 	return ""
 }
 
-func decodeResponsesTools(raw json.RawMessage) ([]protocols.IRToolSpec, error) {
+// decodeResponsesTools reports whether any declaration needs its native
+// contract. Responses can try strict normalization when strict is omitted,
+// then fall back to non-strict. Neither explicit boolean captures that.
+func decodeResponsesTools(raw json.RawMessage) (specs []protocols.IRToolSpec, native bool) {
+	if raw == nil {
+		return nil, false
+	}
 	var tools []struct {
 		Type        string          `json:"type"`
 		Name        string          `json:"name,omitempty"`
 		Description string          `json:"description,omitempty"`
 		Parameters  json.RawMessage `json:"parameters,omitempty"`
+		Strict      *bool           `json:"strict"`
 	}
 	if err := json.Unmarshal(raw, &tools); err != nil {
-		return nil, err
+		return nil, true
 	}
-	var out []protocols.IRToolSpec
 	for _, t := range tools {
 		if t.Type != "function" {
+			native = true
 			continue
+		}
+		if t.Strict == nil {
+			native = true
 		}
 		params := t.Parameters
 		if len(params) == 0 || string(params) == "null" {
 			params = json.RawMessage(`{"type":"object","properties":{}}`)
 		}
-		out = append(out, protocols.IRToolSpec{
+		specs = append(specs, protocols.IRToolSpec{
 			Name:        t.Name,
 			Description: t.Description,
 			Parameters:  params,
+			Strict:      t.Strict != nil && *t.Strict,
 		})
 	}
-	return out, nil
+	return specs, native
 }
 
 func decodeResponsesToolChoice(raw json.RawMessage) (protocols.IRToolChoice, string) {
@@ -485,7 +527,7 @@ type responsesToolState struct {
 	itemID    string
 	callID    string
 	name      string
-	args      string
+	args      strings.Builder
 }
 
 // StreamEncoder encodes IR deltas into Responses API SSE events.
@@ -508,14 +550,16 @@ type StreamEncoder struct {
 	// Reasoning state
 	reasoningAdded  bool
 	reasoningItemID string
+	summary         strings.Builder
 
 	// Tool call state (keyed by IR index)
+	output     []any
 	toolStates map[int]*responsesToolState
 }
 
 func NewStreamEncoder() *StreamEncoder {
 	return &StreamEncoder{
-		toolStates: make(map[int]*responsesToolState),
+		output: []any{}, toolStates: make(map[int]*responsesToolState),
 	}
 }
 
@@ -533,6 +577,7 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 
 		case protocols.DeltaText:
 			events = append(events, e.ensureCreated()...)
+			events = append(events, e.closeReasoning()...)
 			events = append(events, e.ensureMessage()...)
 			e.accumulatedText += d.Text
 			events = append(events, e.makeEvent("response.output_text.delta", map[string]interface{}{
@@ -551,11 +596,19 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 				events = append(events, e.makeEvent("response.output_item.added", map[string]interface{}{
 					"output_index": e.outputIndex,
 					"item": map[string]interface{}{
-						"type": "reasoning",
-						"id":   e.reasoningItemID,
+						"type":    "reasoning",
+						"id":      e.reasoningItemID,
+						"summary": []any{},
 					},
 				}))
+				events = append(events, e.makeEvent("response.reasoning_summary_part.added", map[string]any{
+					"output_index":  e.outputIndex,
+					"summary_index": 0,
+					"item_id":       e.reasoningItemID,
+					"part":          map[string]any{"type": "summary_text", "text": ""},
+				}))
 			}
+			e.summary.WriteString(d.Text)
 			events = append(events, e.makeEvent("response.reasoning_summary_text.delta", map[string]interface{}{
 				"output_index":  e.outputIndex,
 				"summary_index": 0,
@@ -596,7 +649,7 @@ func (e *StreamEncoder) EncodeDeltas(deltas []protocols.IRStreamDelta) []protoco
 			if !ok {
 				continue
 			}
-			ts.args += d.Arguments
+			ts.args.WriteString(d.Arguments)
 			events = append(events, e.makeEvent("response.function_call_arguments.delta", map[string]interface{}{
 				"output_index": ts.outputIdx,
 				"delta":        d.Arguments,
@@ -759,6 +812,9 @@ func (e *StreamEncoder) closeReasoning() []protocols.SSEEvent {
 	}
 	idx := e.outputIndex
 	id := e.reasoningItemID
+	text := e.summary.String()
+	e.summary.Reset()
+	part := map[string]any{"type": "summary_text", "text": text}
 	e.reasoningAdded = false
 	e.reasoningItemID = ""
 	e.outputIndex++
@@ -767,12 +823,20 @@ func (e *StreamEncoder) closeReasoning() []protocols.SSEEvent {
 			"output_index":  idx,
 			"summary_index": 0,
 			"item_id":       id,
+			"text":          text,
+		}),
+		e.makeEvent("response.reasoning_summary_part.done", map[string]any{
+			"output_index":  idx,
+			"summary_index": 0,
+			"item_id":       id,
+			"part":          part,
 		}),
 		e.makeEvent("response.output_item.done", map[string]interface{}{
 			"output_index": idx,
 			"item": map[string]interface{}{
-				"type": "reasoning",
-				"id":   id,
+				"type":    "reasoning",
+				"id":      id,
+				"summary": []any{part},
 			},
 		}),
 	}
@@ -824,7 +888,7 @@ func (e *StreamEncoder) closeAllTools(stopReason string) []protocols.SSEEvent {
 		events = append(events,
 			e.makeEvent("response.function_call_arguments.done", map[string]interface{}{
 				"output_index": ts.outputIdx,
-				"arguments":    ts.args,
+				"arguments":    ts.args.String(),
 				"item_id":      ts.itemID,
 				"call_id":      ts.callID,
 				"name":         ts.name,
@@ -837,7 +901,7 @@ func (e *StreamEncoder) closeAllTools(stopReason string) []protocols.SSEEvent {
 					"id":        ts.itemID,
 					"call_id":   ts.callID,
 					"name":      ts.name,
-					"arguments": ts.args,
+					"arguments": ts.args.String(),
 					"status":    itemStatus,
 				},
 			}),
@@ -924,7 +988,7 @@ func (e *StreamEncoder) makeCompleted(stopReason string) protocols.SSEEvent {
 			"object":             "response",
 			"model":              e.model,
 			"status":             status,
-			"output":             []interface{}{},
+			"output":             e.output,
 			"usage":              usage,
 			"incomplete_details": details,
 		},
@@ -932,6 +996,13 @@ func (e *StreamEncoder) makeCompleted(stopReason string) protocols.SSEEvent {
 }
 
 func (e *StreamEncoder) makeEvent(eventType string, data map[string]interface{}) protocols.SSEEvent {
+	if eventType == "response.output_item.done" {
+		idx := data["output_index"].(int)
+		for len(e.output) <= idx {
+			e.output = append(e.output, nil)
+		}
+		e.output[idx] = data["item"]
+	}
 	data["type"] = eventType
 	// sequence_number is in the required list of every Responses stream event in
 	// the official schema. The counter was being incremented but never written,

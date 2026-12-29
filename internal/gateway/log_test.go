@@ -262,6 +262,7 @@ func TestFinalizeWritesCompressColumns(t *testing.T) {
 		apiKeyID:  apiKey.ID,
 		// One successful attempt — the request reached upstream, so the
 		// compress savings are real (not phantom) and must be persisted.
+		attemptsSpent: 1,
 		attempts: []AttemptRecord{{
 			CandidateID: cand.ID, ProviderID: 1, ProviderName: "test",
 			Outcome: AttemptSuccess, StatusCode: 200,

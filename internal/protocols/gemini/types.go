@@ -21,14 +21,16 @@ type geminiContent struct {
 }
 
 type geminiPart struct {
-	InlineSnake  *geminiInlineData       `json:"inline_data,omitempty"`
-	FileData     *geminiFileData         `json:"fileData,omitempty"`
-	FileSnake    *geminiFileData         `json:"file_data,omitempty"`
-	Text         string                  `json:"text,omitempty"`
-	InlineData   *geminiInlineData       `json:"inlineData,omitempty"`
-	FunctionCall *geminiFunctionCall     `json:"functionCall,omitempty"`
-	FunctionResp *geminiFunctionResponse `json:"functionResponse,omitempty"`
-	Thought      *bool                   `json:"thought,omitempty"`
+	InlineSnake      *geminiInlineData       `json:"inline_data,omitempty"`
+	FileData         *geminiFileData         `json:"fileData,omitempty"`
+	FileSnake        *geminiFileData         `json:"file_data,omitempty"`
+	Text             string                  `json:"text,omitempty"`
+	InlineData       *geminiInlineData       `json:"inlineData,omitempty"`
+	ThoughtSignature string                  `json:"thoughtSignature,omitempty"`
+	SignatureSnake   string                  `json:"thought_signature,omitempty"`
+	FunctionCall     *geminiFunctionCall     `json:"functionCall,omitempty"`
+	FunctionResp     *geminiFunctionResponse `json:"functionResponse,omitempty"`
+	Thought          *bool                   `json:"thought,omitempty"`
 }
 
 type geminiFileData struct {
@@ -44,25 +46,29 @@ type geminiInlineData struct {
 }
 
 type geminiFunctionCall struct {
-	Name string                 `json:"name"`
-	Args map[string]interface{} `json:"args"`
+	ID   string          `json:"id,omitempty"`
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args"`
 }
 
 type geminiFunctionResponse struct {
-	Name     string      `json:"name"`
-	Response interface{} `json:"response"`
+	ID           string          `json:"id,omitempty"`
+	WillContinue bool            `json:"willContinue,omitempty"`
+	Name         string          `json:"name"`
+	Response     json.RawMessage `json:"response"`
 }
 
 type geminiGenerationConfig struct {
-	Temperature      *float64              `json:"temperature,omitempty"`
-	TopP             *float64              `json:"topP,omitempty"`
-	TopK             *int                  `json:"topK,omitempty"`
-	MaxOutputTokens  *int                  `json:"maxOutputTokens,omitempty"`
-	Seed             *int64                `json:"seed,omitempty"`
-	ResponseMimeType string                `json:"responseMimeType,omitempty"`
-	ResponseSchema   interface{}           `json:"responseSchema,omitempty"`
-	StopSequences    []string              `json:"stopSequences,omitempty"`
-	ThinkingConfig   *geminiThinkingConfig `json:"thinkingConfig,omitempty"`
+	Temperature        *float64              `json:"temperature,omitempty"`
+	TopP               *float64              `json:"topP,omitempty"`
+	TopK               *int                  `json:"topK,omitempty"`
+	MaxOutputTokens    *int                  `json:"maxOutputTokens,omitempty"`
+	Seed               *int64                `json:"seed,omitempty"`
+	ResponseMimeType   string                `json:"responseMimeType,omitempty"`
+	ResponseJSONSchema json.RawMessage       `json:"responseJsonSchema,omitempty"`
+	ResponseSchema     json.RawMessage       `json:"responseSchema,omitempty"`
+	StopSequences      []string              `json:"stopSequences,omitempty"`
+	ThinkingConfig     *geminiThinkingConfig `json:"thinkingConfig,omitempty"`
 }
 
 type geminiThinkingConfig struct {

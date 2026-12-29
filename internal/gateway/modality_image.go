@@ -455,10 +455,10 @@ func (p *imagePayload) Deliver(tools DeliveryTools, resp *http.Response) fact.De
 		if tools.Client.CallerGone() {
 			return fact.Undelivered(499, fact.VerdictSettled, fact.FaultClient, "client_disconnected", err)
 		}
-		return fact.HandedOn(fact.FaultUpstream, "read_body: "+err.Error(), err)
+		return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "read_body", err)
 	}
 	if int64(len(body)) > tools.Limits.MaxResponseBytes {
-		return fact.HandedOn(fact.FaultUpstream, "response_too_large", nil)
+		return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "response_too_large", nil)
 	}
 
 	// A Kling answer is the first half of a task conversation: the delivery
@@ -483,17 +483,17 @@ func (p *imagePayload) Deliver(tools DeliveryTools, resp *http.Response) fact.De
 			if images.IsBusinessError(derr) {
 				return p.deliverDashScopeRefusal(tools, body, derr)
 			}
-			return fact.HandedOn(fact.FaultUpstream, "dashscope_decode: "+derr.Error(), derr)
+			return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "dashscope_decode", derr)
 		}
 		delivered = converted
 	}
 
 	// An OK answer that delivered no images is not a delivery: the caller
-	// cannot use it and must not be billed for it. Handed back to the chain
-	// rather than settled, so a healthier candidate can still answer.
+	// cannot use it and must not be billed for it. The provider may still
+	// have generated the images, so do not submit again.
 	parsed, perr := images.ParseResponse(delivered)
 	if perr != nil || parsed.ImageCount() == 0 {
-		return fact.HandedOn(fact.FaultUpstream, "image_response_empty", nil)
+		return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "image_response_empty", perr)
 	}
 
 	tools.Capture.Upstream(body)
@@ -520,7 +520,7 @@ func (p *imagePayload) deliverKling(tools DeliveryTools, submitBody []byte) fact
 		// settles as an upstream error rather than handing back to the
 		// attempt loop, whose re-submit would buy a second billable task.
 		tools.Capture.Upstream(submitBody)
-		return p.settleKlingUpstreamError(tools, "kling_submit_decode: "+err.Error(), err)
+		return settleUncertainCreate(tools, protocols.ProtocolImages, fact.FaultUpstream, "kling_submit_decode", err)
 	}
 	if biz != nil {
 		tools.Capture.Upstream(submitBody)
