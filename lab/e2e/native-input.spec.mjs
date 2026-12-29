@@ -119,13 +119,48 @@ test('public relay preserves ordered mixed attachments and refuses unknown refer
     const control = await post([{ role: 'user', content: 'control' }], false)
     expect(control.status()).toBe(200)
     expect(await count()).toBe(before + 5)
+    // R02: the same independent Chat observer must see bytes from both
+    // Responses audio variants and Messages documents, in both modes.
+    const audio = sample('voice.mp3')
+    const pdf = sample('check.pdf')
+    const audioParts = [
+      { type: 'input_audio', audio_url: `data:audio/mpeg;base64,${audio.toString('base64')}` },
+      { type: 'input_audio', input_audio: { format: 'mp3', data: audio.toString('base64') } },
+    ]
+    let sent = before + 5
+    for (const stream of [false, true]) {
+      for (const part of [...audioParts, { type: 'document', source: {
+        type: 'base64', media_type: 'application/pdf', data: pdf.toString('base64'),
+      } }]) {
+        const claude = part.type === 'document'
+        const text = value => ({ type: claude ? 'text' : 'input_text', text: value })
+        const history = [{ role: 'user', content: [text('first'), part, text('last')] }]
+        const evidence = ['user', `text:${hash('first')}`, claude
+          ? `file:application/pdf:${hash(pdf)}` : `input_audio:audio/mpeg:${hash(audio)}`, `text:${hash('last')}`].join('|')
+        const res = await request.post(claude ? '/v1/messages' : '/v1/responses', {
+          headers, maxRedirects: 0, data: { model: name, stream, ...(claude
+            ? { max_tokens: 512, messages: history } : { input: history }) },
+        })
+        expect(res.status()).toBe(200)
+        if (stream) {
+          const sse = await res.text()
+          expect(sse).toContain(evidence)
+          expect(sse).toContain(claude ? 'message_stop' : 'response.completed')
+        } else {
+          const reply = await res.json()
+          const blocks = claude ? reply.content : reply.output.flatMap(item => item.content ?? [])
+          expect(blocks.map(block => block.text).join('')).toBe(evidence)
+        }
+        expect(await count()).toBe(++sent)
+      }
+    }
     await admin(`models/${id}`, { name, input_modalities: ['text', 'image', 'audio', 'file'] }, 'PATCH')
     const incompatible = await post(messages, true)
     expect(incompatible.status()).toBe(400)
     const error = (await incompatible.json()).error
     expect(error.type).toBe('invalid_request_error')
     expect(error.message).toMatch(/video/i)
-    expect(await count()).toBe(before + 5)
+    expect(await count()).toBe(sent)
   } finally {
     try {
       if (keyID) await admin(`api-keys/${keyID}/revoke`, undefined, 'PATCH')
