@@ -61,3 +61,9 @@ of a role supplied inside it. Ordinary system instructions remain supported.
 Complete native Gemini stream parts can establish provenance. Do not assume fragmented Chat or Messages signatures, or signatures translated during streaming, can establish a new binding. A signature received after an unsigned tool has already been emitted cannot amend that tool; the stream fails rather than claiming a signed success.
 
 The explicit Chat and Messages relays require `[DONE]` and `message_stop` respectively. Usage or a stop reason alone cannot complete the wire. A translated Responses error does not forward a raw vendor event: before commitment the gateway can reject the attempt, and after commitment it reports one caller-protocol error. Invalid native event data must not lend its event name to a recovery frame.
+
+## Continuation and completion constraints
+
+For Chat, a nonempty `reasoning_content` is an ordinary thinking block before text and tool calls. Whitespace is content. Null, absent and empty values contribute no block. For native Gemini streaming, each observed candidate must independently finish with `STOP` before the registry can learn the turn. Incomplete or ambiguous candidates withhold the entire snapshot, including finished siblings. This conservative rule governs future continuation, not billing.
+
+A normal Messages tool needs a closed block and one complete JSON object. The decoder bounds a turn to 1,024 tool blocks and 4 MiB of aggregate argument input. Limit and filtering stops are distinct from normal tool completion. A hard read failure cannot turn a partial Chat terminator into a success frame. Before commitment, an attempt may be replaced; after commitment, the gateway reports a protocol error. Reported usage for a committed partial stream is still accounted for under the existing pricing policy. A failure outcome does not imply a zero debit.

@@ -160,6 +160,13 @@ func (t *turnLayout) chat(m map[string]any) bool {
 	if (m["extra_content"] != nil || m["extraContent"] != nil) && !t.chatBlock('m', m) {
 		return false
 	}
+	// Match the Chat decoder: nonempty assistant reasoning is an ordinary
+	// thinking block before content and tool calls, even if only whitespace.
+	if reasoning, _ := m["reasoning_content"].(string); m["role"] == "assistant" && reasoning != "" {
+		if _, ok := t.appendBlock('r', reasoning); !ok {
+			return false
+		}
+	}
 	if content, ok := m["content"].([]any); ok {
 		for _, v := range content {
 			if !t.chatBlock('c', v) {

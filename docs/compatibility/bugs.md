@@ -67,3 +67,9 @@ A rejection can occur before admission applies its normal capture policy. `TestR
 - Before commitment, malformed JSON or an invalid first completion must leave the client and capture empty and allow the next candidate. Retain reported usage even when rejecting an invalid completion.
 - After a partial argument delta, malformed JSON, unexpected EOF, a read deadline or an invalid completion must leave delivery incomplete. Preserve valid frames and append exactly one separate, sanitized `data:` record of type `error`, with no inherited `event:` name or false success. Supply the missing blank line if needed.
 - Clean EOF without a terminal and client cancellation leave the partial bytes alone; neither warrants a synthetic success or error. Forward a provider `error`, `response.failed` or `response.incomplete` once and stop. The first two signal failure; `response.incomplete` ends delivery without claiming a completed response. Preserve usage when supplied.
+
+## Review of the clean integration build
+
+The Chat layout omitted ordinary reasoning next to signed tool calls, and one finished Gemini candidate could qualify a different unfinished candidate. Both were reproduced with synthetic observations. The registry now includes the recognized thinking block and requires each observed Gemini candidate to finish independently. See the [continuation controls](verification.md#final-continuation-and-framing-controls).
+
+A normal Messages stop could previously complete a call with partial JSON or no block closure. Native Chat could join a one-line terminator and a timeout error into invalid SSE, then append a second terminator. These are separate from the earlier late-argument and Responses timeout cases. The decoder now validates the argument object and closure; the Chat pump withholds an unverified terminator on hard failure.

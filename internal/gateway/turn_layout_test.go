@@ -95,6 +95,7 @@ func TestTurnLayoutGeminiFrames(t *testing.T) {
 		`{"candidates":[{"index":1,"content":{"parts":[{"thoughtSignature":"B"}]}}]}`,
 		`{"candidates":[{"index":0,"content":{"parts":[{"thoughtSignature":"A"}]}}]}`,
 		`{"candidates":[{"index":0,"content":{"parts":[{"text":"right"}]}}]}`,
+		`{"candidates":[{"index":1,"finishReason":"STOP"},{"index":0,"finishReason":"STOP"}]}`,
 		`[DONE]`,
 	} {
 		stream.collectGemini([]byte("data: " + data + "\n\n"))

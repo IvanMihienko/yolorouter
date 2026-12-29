@@ -1,11 +1,13 @@
 package claude
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/yolorouter/yolorouter/internal/protocols"
 	"strings"
+
+	"github.com/yolorouter/yolorouter/internal/protocols"
 )
 
 // webSearchesIn reads the provider's count of searches it ran on its own
@@ -125,14 +127,120 @@ type StreamDecoder struct {
 	started     bool
 	completed   bool  // the stream is only considered naturally finished after message_stop
 	doneEmitted bool  // whether DeltaDone was already emitted during message_delta (standard upstream path)
-	upstreamErr error // explicit upstream type:"error" event; makes Finish return an error so the caller cannot settle a failed run as success
+	upstreamErr error // latched until Finish so later usage is still accounted for
 	toolCallIdx int
 	tools       map[int]*toolBlock // keyed by Messages content block index
+	toolBytes   int
+	openTools   int
+	invalidArgs bool // a closed block may be truncated; wait for the stop reason
 }
 
+// The SSE line limit does not bound a fragmented call or a stream of new
+// indices. Budget across the entire turn, including interleaved calls.
+const (
+	maxToolBlocks = 1024
+	maxToolBytes  = 4 << 20
+)
+
+var errMalformedTool = errors.New("malformed upstream function call")
+
 type toolBlock struct {
-	index int // IR call index
+	index int // IR call index; -1 for hosted calls outside the IR
 	input json.RawMessage
+	args  []byte
+}
+
+type streamBlock struct {
+	Type  string          `json:"type"`
+	ID    string          `json:"id,omitempty"`
+	Name  string          `json:"name,omitempty"`
+	Input json.RawMessage `json:"input,omitempty"`
+}
+
+func (d *StreamDecoder) startTool(index int, block *streamBlock) protocols.IRStreamDelta {
+	if d.upstreamErr != nil {
+		return nil
+	}
+	if _, known := d.tools[index]; known || index < 0 || d.doneEmitted || len(d.tools) >= maxToolBlocks {
+		d.upstreamErr = errMalformedTool
+		return nil
+	}
+	if block.Type != "tool_use" {
+		d.tools[index] = &toolBlock{index: -1}
+		return nil
+	}
+	if len(block.Input) > maxToolBytes-d.toolBytes {
+		d.upstreamErr = errMalformedTool
+		return nil
+	}
+	d.toolBytes += len(block.Input)
+	tool := &toolBlock{index: d.toolCallIdx, input: block.Input}
+	d.tools[index] = tool
+	d.openTools++
+	d.toolCallIdx++
+	return protocols.DeltaToolCallStart{Index: tool.index, ID: block.ID, Name: block.Name}
+}
+
+func (d *StreamDecoder) toolFragment(index int, fragment *string) protocols.IRStreamDelta {
+	tool := d.tools[index]
+	if d.upstreamErr != nil || (tool != nil && tool.index < 0) {
+		return nil
+	}
+	if tool == nil || d.doneEmitted || fragment == nil || len(*fragment) > maxToolBytes-d.toolBytes {
+		d.upstreamErr = errMalformedTool
+		return nil
+	}
+	if *fragment == "" {
+		return nil
+	}
+	// Only an empty object is a placeholder. Never silently replace a
+	// populated initial input with a second argument source.
+	if len(tool.input) != 0 {
+		if tool.input[0] != '{' || !bytes.Equal(bytes.TrimSpace(tool.input[1:]), []byte("}")) {
+			d.upstreamErr = errMalformedTool
+			return nil
+		}
+		tool.input = nil
+	}
+	d.toolBytes += len(*fragment)
+	tool.args = append(tool.args, *fragment...)
+	return protocols.DeltaToolCallArgs{Index: tool.index, Arguments: *fragment}
+}
+
+func (d *StreamDecoder) stopTool(index int) protocols.IRStreamDelta {
+	tool, known := d.tools[index]
+	if !known || d.upstreamErr != nil {
+		return nil // unrelated content block
+	}
+	if tool == nil {
+		d.upstreamErr = errMalformedTool
+		return nil
+	}
+	d.tools[index] = nil // keep the index, release the argument storage
+	if tool.index < 0 {
+		return nil
+	}
+	d.openTools--
+	if len(tool.args) != 0 {
+		// Validate once, without decoding numbers or re-emitting fragments.
+		if !bytes.HasPrefix(bytes.TrimSpace(tool.args), []byte("{")) || !json.Valid(tool.args) {
+			d.invalidArgs = true
+		}
+		return nil
+	}
+	// RawMessage was already parsed as part of the start event. Missing
+	// input is not evidence of an empty argument object.
+	if len(tool.input) == 0 || tool.input[0] != '{' {
+		d.invalidArgs = true
+		return nil
+	}
+	return protocols.DeltaToolCallArgs{Index: tool.index, Arguments: string(tool.input)}
+}
+
+func (d *StreamDecoder) validateTools(reason string) {
+	if d.upstreamErr == nil && (d.invalidArgs || d.openTools != 0) && !protocols.IRStopReasonIsAbnormal(reason) {
+		d.upstreamErr = errMalformedTool
+	}
 }
 
 func NewStreamDecoder() *StreamDecoder {
@@ -169,19 +277,14 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 			} `json:"usage"`
 		} `json:"message,omitempty"`
 		Delta *struct {
-			Type        string `json:"type"`
-			Text        string `json:"text,omitempty"`
-			PartialJSON string `json:"partial_json,omitempty"`
-			StopReason  string `json:"stop_reason,omitempty"`
-			Thinking    string `json:"thinking,omitempty"`
+			Type        string  `json:"type"`
+			Text        string  `json:"text,omitempty"`
+			PartialJSON *string `json:"partial_json,omitempty"`
+			StopReason  string  `json:"stop_reason,omitempty"`
+			Thinking    string  `json:"thinking,omitempty"`
 		} `json:"delta,omitempty"`
-		ContentBlock *struct {
-			Type  string          `json:"type"`
-			ID    string          `json:"id,omitempty"`
-			Name  string          `json:"name,omitempty"`
-			Input json.RawMessage `json:"input,omitempty"`
-		} `json:"content_block,omitempty"`
-		Usage *struct {
+		ContentBlock *streamBlock `json:"content_block,omitempty"`
+		Usage        *struct {
 			InputTokens              *int            `json:"input_tokens,omitempty"`
 			OutputTokens             int             `json:"output_tokens"`
 			CacheCreationInputTokens int             `json:"cache_creation_input_tokens,omitempty"`
@@ -189,7 +292,12 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 			ServerToolUse            json.RawMessage `json:"server_tool_use,omitempty"`
 		} `json:"usage,omitempty"`
 	}
+	event.Index = -1 // missing or null must not alias block zero
 	if json.Unmarshal([]byte(payload), &event) != nil {
+		if (event.Type == "content_block_delta" && event.Delta != nil && event.Delta.Type == "input_json_delta") ||
+			(event.Type == "content_block_start" && event.ContentBlock != nil && event.ContentBlock.Type == "tool_use") {
+			d.upstreamErr = errMalformedTool
+		}
 		return nil, nil
 	}
 
@@ -217,14 +325,13 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		}
 
 	case "content_block_start":
-		if block := event.ContentBlock; block != nil && block.Type == "tool_use" {
-			if _, known := d.tools[event.Index]; known {
-				d.upstreamErr = errors.New("duplicate upstream claude tool block index")
-				break
+		if block := event.ContentBlock; block != nil {
+			switch block.Type {
+			case "tool_use", "server_tool_use", "mcp_tool_use":
+				if start := d.startTool(event.Index, block); start != nil {
+					deltas = append(deltas, start)
+				}
 			}
-			d.tools[event.Index] = &toolBlock{index: d.toolCallIdx, input: block.Input}
-			deltas = append(deltas, protocols.DeltaToolCallStart{Index: d.toolCallIdx, ID: block.ID, Name: block.Name})
-			d.toolCallIdx++
 		}
 
 	case "content_block_delta":
@@ -241,33 +348,24 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 				deltas = append(deltas, protocols.DeltaThinking{Text: event.Delta.Thinking})
 			}
 		case "input_json_delta":
-			tool, known := d.tools[event.Index]
-			if !known || event.Delta.PartialJSON == "" {
-				break // Includes server_tool_use blocks outside the IR.
-			}
-			if tool == nil {
-				d.upstreamErr = errors.New("upstream claude arguments after tool block stop")
-			} else {
-				tool.input = nil
-				deltas = append(deltas, protocols.DeltaToolCallArgs{Index: tool.index, Arguments: event.Delta.PartialJSON})
+			if args := d.toolFragment(event.Index, event.Delta.PartialJSON); args != nil {
+				deltas = append(deltas, args)
 			}
 		}
 
 	case "content_block_stop":
-		// The start object (usually {}) is a placeholder until the block
-		// closes. Only use it when no actual argument bytes followed.
-		if tool := d.tools[event.Index]; tool != nil {
-			d.tools[event.Index] = nil // Remember closure without retaining the input.
-			if len(tool.input) > 0 {
-				deltas = append(deltas, protocols.DeltaToolCallArgs{Index: tool.index, Arguments: string(tool.input)})
-			}
+		if args := d.stopTool(event.Index); args != nil {
+			deltas = append(deltas, args)
 		}
 
 	case "message_delta":
 		if event.Delta != nil && event.Delta.StopReason != "" {
 			reason := claudeMapStopReason(event.Delta.StopReason)
-			deltas = append(deltas, protocols.DeltaDone{StopReason: reason})
-			d.doneEmitted = true
+			d.validateTools(reason)
+			if d.upstreamErr == nil {
+				deltas = append(deltas, protocols.DeltaDone{StopReason: reason})
+				d.doneEmitted = true
+			}
 		}
 		if event.Usage != nil {
 			d.usage.CompletionTokens = event.Usage.OutputTokens
@@ -312,6 +410,9 @@ func (d *StreamDecoder) DecodeChunk(raw string) ([]protocols.IRStreamDelta, erro
 		}
 
 	case "message_stop":
+		if !d.doneEmitted { // compatible providers can omit message_delta
+			d.validateTools("stop")
+		}
 		// terminal event: mark the stream as naturally finished so Finish can fall back to emitting the usage carried in message_start
 		d.completed = true
 

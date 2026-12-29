@@ -98,3 +98,14 @@ both wires rather than comparing a request with itself. `TestTurnLayoutOrder`
 checks positions relative to ordinary parts. `TestTurnLayoutGeminiInstructionScope`
 checks both system instruction spellings, with and without signed history.
 Use the HTTP continuation tests alongside these in-memory layout checks.
+
+## Final continuation and framing controls
+
+`go test -mod=readonly -count=1 ./internal/gateway ./internal/protocols/...` exercises the following additional receiver and decoder fixtures. Run the same command with `-race` for concurrency checks.
+
+- `internal/gateway/chat_turn_reasoning_test.go` checks native and translated ordinary thinking blocks, same-owner continuation and refusal counters.
+- `internal/gateway/gemini_turn_completion_test.go` checks separate candidate completion, grouping and trailing usage.
+- `messages_argument_completion_test.go` in gateway and protocols checks malformed, incomplete and unclosed Messages tools on all client wires and decoder limits.
+- `internal/gateway/chat_completion_framing_test.go` checks read errors around incomplete Chat records, exactly one final marker and independently parsed recovery frames.
+
+These focused tests supplement the public grid. Direct SDK snapshots, HTTP loopback receivers and the isolated agent cycle are separate sources of evidence. Check the pull request for the tested revision and job links.

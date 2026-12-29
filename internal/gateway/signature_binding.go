@@ -247,9 +247,17 @@ func (s *Service) observeSignedReply(rc *Exchange, protocol protocols.ProtocolID
 // or protocol termination, and the observer retains only bounded digests.
 type signatureStream struct {
 	*ginClientResponse
-	parts   []signedPart
-	turns   []*turnLayout
-	invalid bool
+	parts       []signedPart // publishable snapshot, never an open turn
+	turns       []*geminiStreamTurn
+	signedCount int // includes open turns
+	implicit    bool
+	done        bool
+	invalid     bool
+}
+
+type geminiStreamTurn struct {
+	turnLayout
+	stopped bool
 }
 
 func (w *signatureStream) Flush() error {
@@ -267,6 +275,9 @@ func (w *signatureStream) Flush() error {
 }
 
 func (w *signatureStream) collectGemini(frame []byte) {
+	if w.invalid {
+		return
+	}
 	// ScanJSON has already joined multiline events. A flush can also carry
 	// preamble directives, a blank line or a terminal without any parts.
 	for line := range bytes.Lines(frame) {
@@ -275,57 +286,110 @@ func (w *signatureStream) collectGemini(frame []byte) {
 			continue
 		}
 		data := bytes.TrimSpace(line[start:])
-		if len(data) == 0 || string(data) == "[DONE]" {
+		if len(data) == 0 {
+			continue
+		}
+		if string(data) == "[DONE]" {
+			// The transport sentinel cannot close a candidate.
+			w.done = true
 			continue
 		}
 		root, valid := signatureEnvelope(data, true)
-		if !valid {
+		if !valid || !w.collectGeminiEvent(root) {
 			w.invalid = true
+			w.parts, w.turns = nil, nil
 			return
-		}
-		for i, v := range signatureList(root["candidates"]) {
-			candidate := signatureObject(v)
-			index := i
-			if raw, exists := candidate["index"]; exists {
-				n, ok := raw.(json.Number)
-				id, err := n.Int64()
-				if !ok || err != nil || id < 0 || id >= maxSignedParts {
-					w.invalid = true
-					return
-				}
-				index = int(id)
-			}
-			if !w.appendGemini(index, signatureObject(candidate["content"])) {
-				w.invalid = true
-				return
-			}
 		}
 	}
 }
 
-// A native stream forwards the same parts on both wires. Accumulate by
-// candidate, not by SSE event, and keep only fixed-size layout metadata.
-func (w *signatureStream) appendGemini(index int, message map[string]any) bool {
-	if index >= maxSignedParts {
+func (w *signatureStream) collectGeminiEvent(root map[string]any) bool {
+	raw, present := root["candidates"]
+	candidates, ok := raw.([]any)
+	if present && !ok {
 		return false
 	}
+	if len(candidates) == 0 {
+		return signatureObject(root["usageMetadata"]) != nil
+	}
+	if w.done || len(candidates) > maxSignedParts {
+		return false
+	}
+	var seen [maxSignedParts]bool
+	for _, v := range candidates {
+		candidate := signatureObject(v)
+		index, ok := w.geminiIndex(candidate, len(candidates))
+		if !ok || seen[index] || !w.appendGemini(index, candidate) {
+			return false
+		}
+		seen[index] = true
+	}
+
+	// Delivery success is stream-wide. Withhold the entire snapshot while
+	// any observed candidate is open, including one first seen after a STOP.
+	w.parts = w.parts[:0]
+	for _, turn := range w.turns {
+		if turn != nil && !turn.stopped {
+			return true
+		}
+	}
+	for _, turn := range w.turns {
+		if turn != nil {
+			w.parts = append(w.parts, turn.finish()...)
+		}
+	}
+	return true
+}
+
+// Array position is not a stable identifier. An omitted index can only
+// denote zero in a single-candidate stream, never a subset of alternatives.
+func (w *signatureStream) geminiIndex(candidate map[string]any, count int) (int, bool) {
+	raw, exists := candidate["index"]
+	if !exists {
+		w.implicit = true
+		return 0, count == 1 && len(w.turns) <= 1
+	}
+	n, ok := raw.(json.Number)
+	id, err := n.Int64()
+	return int(id), ok && err == nil && id >= 0 && id < maxSignedParts && (!w.implicit || id == 0)
+}
+
+func (w *signatureStream) appendGemini(index int, candidate map[string]any) bool {
 	for len(w.turns) <= index {
 		w.turns = append(w.turns, nil)
 	}
 	if w.turns[index] == nil {
-		w.turns[index] = &turnLayout{}
+		w.turns[index] = &geminiStreamTurn{}
 	}
 	turn := w.turns[index]
-	before := len(turn.parts)
-	if !turn.gemini(message, true) || len(w.parts)+len(turn.parts)-before > maxSignedParts {
+	// Truncation, filtering and unknown finish reasons are not clean turns.
+	reason, final := candidate["finishReason"]
+	if turn.stopped || final && reason != "STOP" {
 		return false
 	}
-	// relay.go publishes this snapshot only after successful completion.
-	w.parts = w.parts[:0]
-	for _, t := range w.turns {
-		if t != nil {
-			w.parts = append(w.parts, t.finish()...)
+	turn.stopped = final
+	raw, exists := candidate["content"]
+	if !exists {
+		return final
+	}
+	message := signatureObject(raw)
+	// Validate ordinary neighbors too, even before the first signed part.
+	if role, set := message["role"]; set && role != "model" {
+		return false
+	}
+	parts, ok := message["parts"].([]any)
+	if !ok {
+		return false
+	}
+	for _, part := range parts {
+		if len(signatureObject(part)) == 0 {
+			return false
 		}
 	}
-	return true
+	before := len(turn.parts)
+	if !turn.gemini(message, true) {
+		return false
+	}
+	w.signedCount += len(turn.parts) - before
+	return w.signedCount <= maxSignedParts
 }

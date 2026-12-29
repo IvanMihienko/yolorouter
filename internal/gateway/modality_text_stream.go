@@ -303,6 +303,24 @@ func (p *textPayload) pumpSameProtocol(tools DeliveryTools, resp *http.Response)
 		}
 		line := scanner.Bytes()
 
+		// ScanJSON can return a valid payload and a read error instead of
+		// the blank line. Decide before admit opens the response or releases
+		// an event name. Only a whole stream can excuse a trailing error.
+		readErr := scanner.Err()
+		interrupted := readErr != nil && !errors.Is(readErr, context.Canceled)
+		if interrupted {
+			if scanner.SuccessEvent() && (usage == nil || !protocols.IsBenignPostDoneReadErr(readErr)) {
+				break
+			}
+			if !pump.committed {
+				// Record usage even when the first event cannot be sent.
+				if start, ok := protocols.SSEDataPayloadStart(line); ok {
+					usage = extractUsage(line[start:])
+				}
+				break
+			}
+		}
+
 		forward, err := pump.admit(line)
 		if err != nil {
 			return usage, err
@@ -317,6 +335,10 @@ func (p *textPayload) pumpSameProtocol(tools DeliveryTools, resp *http.Response)
 		}
 		if done {
 			doneSeen = true
+		}
+		if interrupted && !done && werr == nil && isDataLine(line) {
+			// writeStreamLine emits one LF. Close this event before recovery.
+			_, werr = pump.tools.Client.Write([]byte{'\n'})
 		}
 		if werr != nil {
 			return usage, fmt.Errorf("%w: passthrough write to client: %w", protocols.ErrClientWrite, werr)
