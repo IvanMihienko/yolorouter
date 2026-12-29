@@ -31,7 +31,7 @@ func gridText(v any, kind string) string {
 	return text
 }
 
-func gridEvidence(r *http.Request, model string, stream bool, messages []chatTurn, input any, contents []gridTurn) (string, bool) {
+func gridEvidence(r *http.Request, model string, stream bool, messages []chatTurn, input any, contents []gridTurn, maxTokens int) (string, bool) {
 	proto, path, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/grid/"), "/")
 	if !ok || model != "lab-grid-"+proto {
 		return "", false
@@ -42,6 +42,15 @@ func gridEvidence(r *http.Request, model string, stream bool, messages []chatTur
 	case "openai", "anthropic":
 		if proto == "openai" && path != "v1/chat/completions" || proto == "anthropic" && path != "v1/messages" || input != nil || contents != nil {
 			return "", false
+		}
+		if proto == "anthropic" {
+			if versions := r.Header.Values("Anthropic-Version"); len(versions) != 1 || versions[0] != "2023-06-01" {
+				return "", false
+			}
+			// The handler decodes max_tokens as an int (missing/null becomes zero).
+			if maxTokens <= 0 {
+				return "", false
+			}
 		}
 		if len(messages) != 3 {
 			return "PONG", len(messages) == 1

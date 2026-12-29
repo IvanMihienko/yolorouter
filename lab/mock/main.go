@@ -126,7 +126,7 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	grid := strings.HasPrefix(path, "/grid/")
 	if grid {
 		var ok bool
-		text, ok = gridEvidence(r, model, stream, in.Messages, in.Input, in.Contents)
+		text, ok = gridEvidence(r, model, stream, in.Messages, in.Input, in.Contents, in.Max)
 		if !ok {
 			http.Error(w, "unexpected lab wire contract", 400)
 			return
